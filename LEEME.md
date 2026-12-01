@@ -59,3 +59,10 @@ En Prácticas, toca el encabezado de la actividad → "Imagen de la actividad" �
 
 ## Cambios recientes
 - Notas del 1 al 50 se ven en rojo (#C00000). La dimensión Ser (asistencia) no se muestra en Notas, pero sigue sumando en el Resumen. La columna Entrevista fue eliminada. La dimensión Autoevaluación se llama **AUTO**.
+
+## Generar el boletín trimestral (desde Resumen)
+En la pestaña **Resumen** pulsa **Generar boletín (.xlsx)** (también está en el menú ⋮). Se descarga el Excel del boletín
+(mismo formato, logos, gráficos y fórmulas de tu plantilla `4CS_BOL-3T`) con los datos del curso actual:
+unidad educativa, maestro, área, curso, gestión, estudiantes (RUDE), puntos Ser / Saber / Hacer / Auto / Extra,
+promedio, cualitativo, situación y estado (Efectivo / Retirado). Admite hasta 40 estudiantes.
+Al abrirlo en Excel se recalculan las fórmulas y los gráficos.

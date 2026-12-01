@@ -824,7 +824,7 @@ function viewResumen() {
   if (!c.students.length) return noStudents();
   const rows = c.students.map(s => ({ s, r: s.retirado ? null : calcResumen(c, s.id) }));
   const ap = rows.filter(x => x.r && x.r.ok === true).length, rp = rows.filter(x => x.r && x.r.ok === false).length;
-  let h = `<div class="toolbar"><span class="stat"><b class="ok-t">Aprobados: ${ap}</b> · <b class="no-t">Reprobados: ${rp}</b></span><span class="grow stat hint">Aprobado desde 51 puntos</span></div>`;
+  let h = `<div class="toolbar"><span class="stat"><b class="ok-t">Aprobados: ${ap}</b> · <b class="no-t">Reprobados: ${rp}</b></span><span class="grow stat hint">Aprobado desde 51 puntos</span><button class="btn sec" data-act="export-boletin">Generar boletín (.xlsx)</button></div>`;
   h += `<div class="grid-wrap"><table class="grid sum-view"><thead><tr><th class="c-n corner">N°</th><th class="c-name corner">APELLIDOS Y NOMBRES</th>
     <th class="sumh b-ser">SER<br><small>10</small></th><th class="sumh b-saber">SABER<br><small>45</small></th><th class="sumh b-hacer">HACER<br><small>40</small></th>
     <th class="sumh b-auto">AUTO<br><small>5</small></th><th class="sumh b-extra">EXTRA</th><th class="sumh tot">PROMEDIO<br>FINAL</th><th class="sumh sit">SITUACIÓN<br>TRIMESTRAL</th></tr></thead><tbody>`;
@@ -1465,6 +1465,14 @@ function doExportXlsx() {
   download(buildXlsx(sortedCourses(db.courses)), `registro-escolar-${todayISO()}.xlsx`);
   toast('Excel exportado (todos los cursos, una hoja por curso)');
 }
+function doExportBoletin() {
+  const c = db.courses.find(x => x.id === db.current);
+  if (!c) return toast('Primero crea un curso');
+  if (c.students.length > 40) toast('El boletín admite 40 estudiantes: se exportan los primeros 40');
+  const nm = [sheetName(c), c.area, c.trimestre].filter(Boolean).join(' ').replace(/[^\w\sáéíóúñÁÉÍÓÚÑ°-]/g, '').trim().replace(/\s+/g, '_');
+  download(buildBoletin(c, db.courses), `Boletin_${nm || 'curso'}.xlsx`);
+  toast('Boletín generado desde el Resumen');
+}
 function doExportJson() {
   download(new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' }), `copia-registro-${todayISO()}.json`);
   toast('Copia de seguridad descargada');
@@ -1495,6 +1503,7 @@ function onMenu(act) {
   else if (act === 'curso-datos') courseDialog(false);
   else if (act === 'curso-nuevo') courseDialog(true);
   else if (act === 'export-xlsx') doExportXlsx();
+  else if (act === 'export-boletin') doExportBoletin();
   else if (act === 'export-json') doExportJson();
   else if (act === 'publish-consulta') publishConsulta();
   else if (act === 'import-json') $('#fileJson').click();
@@ -1535,6 +1544,7 @@ function runAct(a) {
   else if (a === 'show-hidden') hiddenDialog();
   else if (a === 'add-item') itemDialog(null);
   else if (a === 'add-student') studentDialog(null);
+  else if (a === 'export-boletin') doExportBoletin();
   else if (a === 'paste-students') pasteDialog();
   else if (a === 'paste-codes') pasteCodesDialog();
 }
