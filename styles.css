@@ -303,3 +303,13 @@ dialog.sheet #dlgForm{gap:6px;padding:8px max(12px,env(safe-area-inset-right)) c
 .band.b-inv{background:#1565c0}.band.b-prac{background:#ef6c00}.band.b-eva{background:#00695c}
 /* promedio final menor a 51: fondo rosado */
 .grid td.totp.low,.grid tbody tr.active td.totp.low,.sum-view td.tot.low,.sum-view tbody tr.active td.tot.low{background:#FFC7CE!important;color:#C00000}
+
+/* columnas completas: Evaluación (#00FFFF) y Autoevaluación (#8FFFFF) */
+.grid th.col.eva,.grid td.cell.evc{background:#00FFFF!important}
+.grid th.col.autoh,.grid td.cell.autoc{background:#8FFFFF!important}
+.grid tbody tr.retirado td.cell.evc,.grid tbody tr.retirado td.cell.autoc{background:#e49edd!important}
+
+/* Acciones en la cabecera */
+#hdrAct:empty{display:none}
+#hdrAct .actsel{min-width:0;font-size:15px;padding:9px 8px;background:#2e5a14;border-color:#2e5a14;max-width:130px}
+@media (max-height:500px){.top-row{width:54%}#hdrAct .actsel{max-width:96px;font-size:13px;padding:8px 4px}}

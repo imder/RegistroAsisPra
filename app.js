@@ -643,6 +643,12 @@ function render() {
   else if (tab === 'practicas') main.innerHTML = viewPracticas();
   else if (tab === 'resumen') main.innerHTML = viewResumen();
   else main.innerHTML = viewEstudiantes();
+  // el menú Acciones se muestra arriba, entre el curso y la sincronización
+  const slot = $('#hdrAct'), sel = main.querySelector('select[data-actsel]');
+  slot.innerHTML = '';
+  if (sel) slot.appendChild(sel);
+  const tb = main.querySelector('.toolbar');
+  if (tb && !tb.children.length) tb.remove();
   const w = main.querySelector('.grid-wrap, .list');
   if (w) { w.scrollLeft = sx; w.scrollTop = sy; }
   if (anchor && activeSid && (tab === 'asistencia' || tab === 'practicas')) {
@@ -773,7 +779,7 @@ function viewPracticas() {
   let h = `<div class="toolbar">${actMenu([['add-item', '+ Actividad'], ['paste-prac', 'Pegar de Excel'], ['reorder-items', 'Ordenar'], ['toggle-extra', c.hideExtra ? 'Mostrar Extra' : 'Ocultar Extra'], ['g-1-20', 'Cambiar notas 1 → 20'], ['g-20-1', 'Cambiar notas 20 → 1'], (c.hid || []).some(id => c.items.some(x => x.id === id)) ? ['show-hidden', `Actividades ocultas (${c.items.filter(x => isHid(c, x.id)).length})…`] : null, undoOpt('prac')])}
     <span class="grow stat hint">${c.items.length} actividades</span></div>`;
   if (!c.students.length) return h + noStudents();
-  const BAND = { ser: 'SER 10', inv: 'INVESTIGACIÓN', prac: 'PRÁCTICA', eva: 'EVALUACIÓN', auto: 'AUTO', extra: 'EXTRA', tot: 'TOTAL' };
+  const BAND = { ser: 'SER 10', inv: 'INVESTIGACIÓN', prac: 'PRÁCTICA', eva: 'EVAL.', auto: 'AUTO', extra: 'EXTRA', tot: 'TOTAL' };
   const cols = [{ k: 'att', band: 'ser' }];   // el % de asistencia es la primera nota del Ser
   notasOrder(c).forEach(it => { if (!isHid(c, it.id)) cols.push({ k: 'item', it, band: TIPO_ORDER[it.tipo] === undefined ? 'prac' : it.tipo }); });
   dirCols(c).forEach(d => cols.push({ k: 'dir', d, band: d.band }));
@@ -787,7 +793,7 @@ function viewPracticas() {
     if (x.k === 'att') h += `<th class="col attp"><span>ASISTENCIA %</span></th>`;
     else if (x.k === 'tot') h += `<th class="col totp"><span>PROMEDIO FINAL</span></th>`;
     else if (x.k === 'obs') h += `<th class="col obs"><span>OBSERVACIONES</span></th>`;
-    else if (x.k === 'dir') h += `<th class="col dir ${x.d.id === '__auto' ? 'autoh' : ''} ${colAct(x.d.id)}"><span>${x.d.short}</span></th>`;
+    else if (x.k === 'dir') h += `<th class="col dir ${x.d.id === '__auto' ? 'autoh' : ''} ${colAct(x.d.id)}"><span>${x.d.id === '__auto' ? 'Autoevaluación' : x.d.short}</span></th>`;
     else { const it = x.it; h += `<th class="col ${colAct(it.id)} ${it.tipo === 'inv' ? 'inv' : it.tipo === 'eva' ? 'eva' : 'prac'}" data-hi="${it.id}">${it.img ? `<img class="th-img" src="${it.img}" alt="">` : ''}<span>${it.tipo === 'inv' || it.tipo === 'eva' ? '' : '<i class="ic">🖥️</i> '}${esc(it.name)}</span></th>`; }
   });
   h += `</tr></thead><tbody>`;
@@ -804,8 +810,8 @@ function viewPracticas() {
       if (x.k === 'att') { const p = ret ? null : attPct(c, s.id); h += `<td class="attp">${p === null ? '' : p}</td>`; }
       else if (x.k === 'tot') { const t = ret ? null : calcResumen(c, s.id).total; h += `<td class="totp ${t !== null && t <= 50 ? 'low' : ''}">${t === null ? '' : t}</td>`; }
       else if (x.k === 'obs') h += `<td class="obs" ${ret ? '' : `data-obs="${s.id}"`}>${ret ? '' : esc((c.obs && c.obs[s.id]) || '')}</td>`;
-      else if (x.k === 'dir') h += gcell(x.d.id, 'dir', x.d.id === '__auto' ? 'bold' : '');
-      else h += gcell(x.it.id, '', x.it.tipo === 'eva' ? 'bold' : '');
+      else if (x.k === 'dir') h += gcell(x.d.id, 'dir', x.d.id === '__auto' ? 'bold autoc' : '');
+      else h += gcell(x.it.id, '', x.it.tipo === 'eva' ? 'bold evc' : '');
     });
     h += `</tr>`;
   });
@@ -1555,7 +1561,7 @@ function init() {
     pasteGridDialog(tab === 'asistencia' ? 'att' : 'prac', text);
   });
   document.addEventListener('keydown', onKey);
-  mainEl.addEventListener('change', e => {
+  document.addEventListener('change', e => {
     const t = e.target;
     if (t.matches && t.matches('select[data-actsel]')) { const a = t.value; t.value = ''; if (a) runAct(a); }
   });
