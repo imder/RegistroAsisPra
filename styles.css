@@ -298,3 +298,8 @@ dialog.sheet #dlgForm{gap:6px;padding:8px max(12px,env(safe-area-inset-right)) c
 .grid td.totp{font-weight:900;font-size:15px;background:#f3f3f3;min-width:46px}
 .grid tbody tr.active td.totp{background:#f3f3f3!important}
 .grid td.totp.low,.sum-view td.tot.low{color:#C00000}
+
+/* bandas por tipo */
+.band.b-inv{background:#1565c0}.band.b-prac{background:#ef6c00}.band.b-eva{background:#00695c}
+/* promedio final menor a 51: fondo rosado */
+.grid td.totp.low,.grid tbody tr.active td.totp.low,.sum-view td.tot.low,.sum-view tbody tr.active td.tot.low{background:#FFC7CE!important;color:#C00000}

@@ -174,11 +174,12 @@ function clampG(id, v) {
   const max = id === '__auto' ? 5 : (id === '__banda' || id === '__adic') ? 100 : null;
   return max !== null && Number(v) > max ? String(max) : v;
 }
-function sortItems(c) {   // las actividades se guardan agrupadas por dimensión (Ser, Saber, Hacer), respetando el orden dentro de cada una
-  c.items.forEach(it => { it.dim = itemDim(it); });
-  const idx = new Map(c.items.map((x, i) => [x, i]));
-  c.items.sort((a, b) => DIM_ORDER[a.dim] - DIM_ORDER[b.dim] || idx.get(a) - idx.get(b));
-}
+function sortItems(c) { c.items.forEach(it => { it.dim = itemDim(it); }); }   // asegura la dimensión de cada actividad
+/* orden de las columnas en Notas: Investigaciones, Prácticas y Evaluaciones (respetando el orden dentro de cada tipo) */
+const TIPO_ORDER = { inv: 0, prac: 1, eva: 2 };
+const TIPO_NAME = { inv: 'Investigación', prac: 'Práctica', eva: 'Evaluación' };
+const notasOrder = c => c.items.map((x, i) => [x, i]).sort((a, b) => (TIPO_ORDER[a[0].tipo] ?? 1) - (TIPO_ORDER[b[0].tipo] ?? 1) || a[1] - b[1]).map(x => x[0]);
+const dirCols = c => [...DIRECT.filter(d => d.band === 'extra' && !c.hideExtra), ...DIRECT.filter(d => d.band === 'auto')];   // Extra, luego Autoevaluación
 const colById = (c, id) => c.items.find(x => x.id === id) || DIRECT.find(x => x.id === id);
 const numG = (c, sid, id) => { const v = c.grades[sid] && c.grades[sid][id]; return isNumeric(v) ? Number(v) : null; };
 const r0 = x => Math.round(+x.toFixed(9));
@@ -661,7 +662,7 @@ function scrollToCell() {
   if (r.left < w.left + sticky) wrap.scrollLeft -= w.left + sticky - r.left + 4;
   else if (r.right > w.right) wrap.scrollLeft += r.right - w.right + 4;
 }
-const gradeCols = c => [...c.items.filter(x => !isHid(c, x.id)), ...DIRECT.filter(d => !(c.hideExtra && d.band === 'extra'))];
+const gradeCols = c => [...notasOrder(c).filter(x => !isHid(c, x.id)), ...dirCols(c)];
 function moveCursor(dx, dy) {
   const c = C(), rows = c.students.filter(x => !x.retirado);
   if (!rows.length) return;
@@ -769,16 +770,16 @@ function viewAsistencia() {
 
 function viewPracticas() {
   const c = C(); sortItems(c);
-  let h = `<div class="toolbar">${actMenu([['add-item', '+ Actividad'], ['paste-prac', 'Pegar de Excel'], ['reorder-items', 'Ordenar'], ['toggle-extra', c.hideExtra ? 'Mostrar Extra' : 'Ocultar Extra'], (c.hid || []).some(id => c.items.some(x => x.id === id)) ? ['show-hidden', `Actividades ocultas (${c.items.filter(x => isHid(c, x.id)).length})…`] : null, undoOpt('prac')])}
+  let h = `<div class="toolbar">${actMenu([['add-item', '+ Actividad'], ['paste-prac', 'Pegar de Excel'], ['reorder-items', 'Ordenar'], ['toggle-extra', c.hideExtra ? 'Mostrar Extra' : 'Ocultar Extra'], ['g-1-20', 'Cambiar notas 1 → 20'], ['g-20-1', 'Cambiar notas 20 → 1'], (c.hid || []).some(id => c.items.some(x => x.id === id)) ? ['show-hidden', `Actividades ocultas (${c.items.filter(x => isHid(c, x.id)).length})…`] : null, undoOpt('prac')])}
     <span class="grow stat hint">${c.items.length} actividades</span></div>`;
   if (!c.students.length) return h + noStudents();
-  const BAND = { ser: 'SER 10', saber: 'SABER 45', hacer: 'HACER 40', auto: 'AUTO', extra: 'EXTRA', tot: 'TOTAL' };
+  const BAND = { ser: 'SER 10', inv: 'INVESTIGACIÓN', prac: 'PRÁCTICA', eva: 'EVALUACIÓN', auto: 'AUTO', extra: 'EXTRA', tot: 'TOTAL' };
   const cols = [{ k: 'att', band: 'ser' }];   // el % de asistencia es la primera nota del Ser
-  c.items.forEach(it => { if (!isHid(c, it.id)) cols.push({ k: 'item', it, band: itemDim(it) }); });
-  DIRECT.forEach(d => { if (!(c.hideExtra && d.band === 'extra')) cols.push({ k: 'dir', d, band: d.band }); });
+  notasOrder(c).forEach(it => { if (!isHid(c, it.id)) cols.push({ k: 'item', it, band: TIPO_ORDER[it.tipo] === undefined ? 'prac' : it.tipo }); });
+  dirCols(c).forEach(d => cols.push({ k: 'dir', d, band: d.band }));
   cols.push({ k: 'tot', band: 'tot' });
   cols.push({ k: 'obs', band: '' });
-  // fila superior: bandas por dimensión
+  // fila superior: bandas por tipo de actividad
   let bands = '';
   for (let a = 0; a < cols.length;) { let b = a; while (b < cols.length && cols[b].band === cols[a].band) b++; bands += `<th class="band b-${cols[a].band || 'none'}" colspan="${b - a}">${BAND[cols[a].band] || ''}</th>`; a = b; }
   h += `<div class="grid-wrap"><table class="grid prac-view"><thead><tr class="bands"><th class="c-n corner" rowspan="2">N°</th><th class="c-name corner" rowspan="2">APELLIDOS Y NOMBRES</th>${bands}</tr><tr class="heads">`;
@@ -1108,9 +1109,9 @@ function attChooser(sid, did) {
 /* ---------- ordenar columnas ---------- */
 function reorderDialog(kind) {
   const c = C();
-  let arr = kind === 'dates' ? c.dates : c.items.slice();
-  const label = x => kind === 'dates' ? dateLabel(x.date) : itemLabel(x) + ' · ' + (DIMS.find(d => d.id === itemDim(x)) || {}).name + (isHid(c, x.id) ? ' (oculta)' : '');
-  const sync = () => { if (kind !== 'items') return; c.items = arr.slice(); sortItems(c); arr = c.items.slice(); };
+  let arr = kind === 'dates' ? c.dates : notasOrder(c);
+  const label = x => kind === 'dates' ? dateLabel(x.date) : itemLabel(x) + ' · ' + (TIPO_NAME[x.tipo] || 'Práctica') + (isHid(c, x.id) ? ' (oculta)' : '');
+  const sync = () => { if (kind !== 'items') return; c.items = arr.slice(); sortItems(c); arr = notasOrder(c); };
   let hl = -1;
   openDlg(`<h3>${kind === 'dates' ? 'Ordenar fechas' : 'Ordenar actividades'}</h3>
     <div class="stat">Mueve cada columna con las flechas: ⤒ al inicio · ▲ una antes · ▼ una después · ⤓ al final.</div>
@@ -1286,7 +1287,7 @@ async function codeHash(t) {
   return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
 }
 function buildPublic(c, s, imgIds) {
-  const acts = c.items.map(it => {
+  const acts = notasOrder(c).map(it => {
     const v = c.grades[s.id] && c.grades[s.id][it.id];
     return { n: it.name, t: it.tipo, v: v === undefined ? '' : String(v), c: true, im: (imgIds && imgIds[it.id]) || '' };
   });
@@ -1506,8 +1507,19 @@ function onMenu(act) {
   }
 }
 
+/* cambia en todas las actividades las notas iguales a "de" por "a" (solo investigaciones y prácticas; no toca Evaluación, Autoevaluación ni Extra) */
+function bulkGrade(from, to) {
+  const c = C(), cells = [];
+  c.students.forEach(s => { if (s.retirado) return; c.items.forEach(it => { if (it.tipo === 'eva') return; const v = c.grades[s.id] && c.grades[s.id][it.id]; if (isNumeric(v) && Number(v) === from) cells.push([s.id, it.id]); }); });
+  if (!cells.length) { toast(`No hay notas de ${from} punto${from === 1 ? '' : 's'}`); return; }
+  if (!confirm(`Se cambiarán ${cells.length} notas de ${from} a ${to} en este curso. ¿Continuar?`)) return;
+  cells.forEach(([sid, iid]) => { c.grades[sid][iid] = String(to); });
+  save(c); render(); toast(`${cells.length} notas cambiadas de ${from} a ${to}`);
+}
 function runAct(a) {
-  if (a === 'toggle-extra') { const c = C(); c.hideExtra = !c.hideExtra; save(c); render(); }
+  if (a === 'g-1-20') bulkGrade(1, 20);
+  else if (a === 'g-20-1') bulkGrade(20, 1);
+  else if (a === 'toggle-extra') { const c = C(); c.hideExtra = !c.hideExtra; save(c); render(); }
   else if (a === 'add-date') addDateDialog();
   else if (a === 'paste-att') pasteGridDialog('att');
   else if (a === 'paste-prac') pasteGridDialog('prac');
