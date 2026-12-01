@@ -101,6 +101,7 @@ const Importer = (() => {
           else if (t === 'str') val = raw;
           else if (t === 'b') val = raw === '1';
           else if (t === 'e') val = null;
+          else if (/^-?\d{16,}$/.test(raw)) val = raw;   // códigos largos (RUDE): no perder dígitos
           else { const num = parseFloat(raw); val = isNaN(num) ? null : (dstyle[+o.s] ? { date: serialToISO(num) } : num); }
         }
         if (val === null || val === undefined || val === '') return '';
@@ -219,7 +220,7 @@ const Importer = (() => {
     for (const ci of colsInfo) {
       if (!ci.name) continue;
       const tipo = anyIcon ? (ci.icon ? 'prac' : 'inv') : (/^investig/i.test(ci.name) ? 'inv' : 'prac');
-      items.push({ name: ci.name, tipo }); itemCols.push(ci.c);
+      items.push({ name: ci.name, tipo: /^evaluaci[oó]n/i.test(ci.name) ? 'eva' : tipo }); itemCols.push(ci.c);
     }
 
     // 5) valores
@@ -240,13 +241,119 @@ const Importer = (() => {
     if (unknownAtt) warnings.push(`${unknownAtt} marcas de asistencia no reconocidas se omitieron.`);
     return { sheet: sh.name, info, students, dates, items, att, grades, warnings };
   }
+  /* ---------- planilla con dimensiones (Ser / Saber / Hacer / Autoevaluación / Extra) ---------- */
+  function parseDimSheet(sh, ctx) {
+    const hidden = new Set();
+    sh.merges.forEach(m => { for (let r = m.r1; r <= Math.min(m.r2, sh.maxR); r++) for (let c = m.c1; c <= Math.min(m.c2, sh.maxC); c++) if (r !== m.r1 || c !== m.c1) hidden.add(r * 100000 + c); });
+    const cell = (r, c) => hidden.has(r * 100000 + c) ? undefined : (sh.cells[r] || {})[c];
+    // 1) columnas de dimensiones
+    const D = {}; let rd = 0, presente = 0;
+    for (let r = 1; r <= 8; r++) for (const [cs, v] of Object.entries(sh.cells[r] || {})) {
+      const c = +cs; if (typeof v !== 'string' || cell(r, c) === undefined) continue;
+      const t = norm(v), m = /^(SER|SABER|HACER)( \d+)?$/.exec(t);
+      if (m && !D[m[1]]) { D[m[1]] = c; rd = r; }
+      else if (/^AUTOEVALUACION/.test(t) && !D.AUTO) D.AUTO = c;
+      else if (/^BANDA OLIMPIADAS?$/.test(t)) D.BANDA = c;
+      else if (/^ADICIONAL/.test(t)) D.ADIC = c;
+      else if (t === 'PRESENTE' && !presente) presente = c;
+    }
+    if (!(D.SER && D.SABER && D.HACER)) return null;
+    // 2) encabezado de estudiantes
+    let r0 = 0, c0 = 0, cRude = 0, cCi = 0;
+    for (let r = 1; r <= 12 && !r0; r++) for (const [cs, v] of Object.entries(sh.cells[r] || {})) {
+      if (typeof v === 'string' && cell(r, +cs) !== undefined && /^(ESTUDIANTES|APELLIDOS)/.test(norm(v))) { r0 = r; c0 = +cs; break; }
+    }
+    if (!r0) return null;
+    for (const [cs, v] of Object.entries(sh.cells[r0] || {})) { const t = norm(v); if (t === 'RUDE') cRude = +cs; else if (t === 'C I' || t === 'CI') cCi = +cs; }
+    const mg = sh.merges.find(m => m.r1 <= r0 && m.r2 >= r0 && m.c1 <= c0 && m.c2 >= c0);
+    const cStart = (mg ? mg.c2 : c0) + 1;
+
+    // 3) datos del curso
+    const info = { unidad: '', prof: '', area: '', grado: '', paralelo: '', nivel: '', trimestre: '', anio: 0 };
+    let gradoRow = 0;
+    const right = (r, c) => { for (let k = c + 1; k <= c + 5; k++) { const v = cell(r, k); if (v !== undefined) return v; } return ''; };
+    for (let r = 1; r < r0; r++) for (const [cs, v] of Object.entries(sh.cells[r] || {})) {
+      const c = +cs; if (cell(r, c) === undefined || c > 8) continue;
+      if (typeof v !== 'string') continue;
+      const t = norm(v);
+      let m;
+      if (/UNIDAD EDUCATIVA/.test(t)) { const q = /["“]([^"”]+)["”]/.exec(v); if (q) info.unidad = q[1].trim(); }
+      else if (/^MAESTR/.test(t) || /^DOCENTE/.test(t) || /^PROFESOR/.test(t)) info.prof = unq(String(right(r, c)));
+      else if (t === 'AREA') info.area = unq(String(right(r, c)));
+      else if (t === 'GESTION' || t === 'ANO') { const y = parseInt(right(r, c), 10); if (y > 2000) info.anio = y; }
+      else if ((m = /^(\d)\s*[°º]?$/.exec(v.trim())) && !gradoRow && /[°º]/.test(v)) { info.grado = m[1] + '°'; gradoRow = r; }
+      else if (/^(PRIMARIA|SECUNDARIA)$/.test(t)) info.nivel = t === 'PRIMARIA' ? 'Primaria' : 'Secundaria';
+      else if ((m = /(\d)\s*[°ºoOrdeto]*\s*trimestre/i.exec(v))) info.trimestre = m[1];
+    }
+    for (const [cs, v] of Object.entries(sh.cells[gradoRow] || {})) if (+cs <= 6 && typeof v === 'string') { const p = /^["“]?\s*([A-Za-z])\s*["”]?$/.exec(v.trim()); if (p && cell(gradoRow, +cs) !== undefined) info.paralelo = p[1].toUpperCase(); }
+
+    // 4) estudiantes
+    const students = [], rowOf = [];
+    let empties = 0;
+    for (let r = r0 + 1; r <= sh.maxR; r++) {
+      const raw = cell(r, c0);
+      const name = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+      if (!name) { if (students.length && ++empties > 8) break; continue; }
+      empties = 0;
+      const code = c => { const x = c ? cell(r, c) : undefined; return x === undefined ? '' : cleanNum(x).replace(/\s+/g, ''); };
+      students.push({ name: name.replace(/\s*\(R\)\s*$/, ''), retirado: /\(R\)\s*$/.test(name), rude: code(cRude), ci: code(cCi) });
+      rowOf.push(r);
+    }
+    if (!students.length) return null;
+
+    // 5) columnas
+    const year = info.anio || ctx.year, hdrTop = Math.max(1, r0 - 4);
+    const head = c => { let h; for (let r = r0; r >= hdrTop && h === undefined; r--) h = cell(r, c); return h; };
+    const hasData = c => rowOf.some(r => cell(r, c) !== undefined);
+    const warnings = [];
+    const dates = [], dateCols = [], items = [], itemCols = [];
+    const attEnd = (presente || D.SER) - 1;
+    for (let c = cStart; c <= attEnd; c++) {
+      const h = head(c); if (h === undefined) continue;
+      let d = dateFromHeader(h, year);
+      if (!d && typeof h === 'number' && h > 30000 && h < 80000) d = serialToISO(h);
+      if (d && !dates.some(x => x.date === d)) { dates.push({ date: d }); dateCols.push(c); }
+    }
+    const next = { SER: D.SABER, SABER: D.HACER, HACER: Math.min(...[D.AUTO, D.BANDA, D.ADIC].filter(Boolean), sh.maxC + 1) };
+    for (const [key, dim] of [['SER', 'ser'], ['SABER', 'saber'], ['HACER', 'hacer']]) {
+      for (let c = D[key]; c < next[key]; c++) {
+        const hv = cell(rd, c);
+        if (typeof hv === 'string' && /PUNTOS/.test(norm(hv))) continue;
+        const h = head(c); if (h === undefined) continue;
+        const txt = typeof h === 'string' ? h : cleanNum(h);
+        if (/^ASISTENCIA$/.test(norm(txt)) || /^(\d+ )?PUNTOS$/.test(norm(txt))) continue;
+        const icon = /[\u{1F300}-\u{1FAFF}☀-➿]/u.test(txt);
+        const name = txt.replace(/^[\s\u{1F300}-\u{1FAFF}☀-➿️]+/u, '').replace(/\s+/g, ' ').trim();
+        if (!name) continue;
+        items.push({ name, tipo: /^evaluaci[oó]n/i.test(name) ? 'eva' : icon ? 'prac' : 'inv', dim }); itemCols.push(c);
+      }
+    }
+    const cObs = Object.entries(sh.cells[r0] || {}).find(([k, v]) => typeof v === 'string' && /^OBSERVACIONES?$/.test(norm(v)));
+    if (cObs) rowOf.forEach((r, si) => { const v = cell(r, +cObs[0]); if (typeof v === 'string' && v.trim()) students[si].obs = v.trim(); });
+    // 6) valores
+    const att = [], grades = [], direct = [];
+    const dcols = [['__auto', D.AUTO], ['__banda', D.BANDA], ['__adic', D.ADIC]].filter(x => x[1]);
+    let unknownAtt = 0;
+    rowOf.forEach((r, si) => {
+      if (students[si].retirado) return;
+      dateCols.forEach((c, di) => {
+        const v = cell(r, c); if (v === undefined) return;
+        const m = ctx.attMark(typeof v === 'string' ? v : cleanNum(v));
+        if (m) att.push({ s: si, d: di, v: m }); else if (m === null) unknownAtt++;
+      });
+      itemCols.forEach((c, ii) => { const v = cell(r, c); if (v !== undefined) grades.push({ s: si, i: ii, v: cleanNum(v).slice(0, 12) }); });
+      dcols.forEach(([k, c]) => { const v = cell(r, c); if (v !== undefined && typeof v !== 'object') direct.push({ s: si, k, v: cleanNum(v).slice(0, 8) }); });
+    });
+    if (unknownAtt) warnings.push(`${unknownAtt} marcas de asistencia no reconocidas se omitieron.`);
+    return { sheet: sh.name, info, students, dates, items, att, grades, direct, warnings, dims: true };
+  }
   function colLetter(n) { let s = ''; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; }
 
   /* ctx: { attMark, year } */
   async function parseWorkbook(buf, ctx) {
     const sheets = await readWorkbook(buf);
-    return sheets.map(s => parseSheet(s, ctx)).filter(Boolean);
+    return sheets.map(s => parseDimSheet(s, ctx) || parseSheet(s, ctx)).filter(Boolean);
   }
-  return { parseWorkbook, readWorkbook, parseSheet, dateFromHeader };
+  return { parseWorkbook, readWorkbook, parseSheet, parseDimSheet, dateFromHeader };
 })();
 if (typeof module !== 'undefined') module.exports = Importer;

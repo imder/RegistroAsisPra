@@ -257,3 +257,36 @@ dialog.sheet #dlgForm{gap:6px;padding:8px max(12px,env(safe-area-inset-right)) c
 .hid-list{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}
 .hid-row{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px}
 .grid tbody tr.active td.ent:not(.flag),.prac-view tbody tr.active td.ent:not(.flag){background:#fff!important}
+
+/* dimensiones: franja superior */
+.grid thead tr.bands th{height:26px;top:0;font-size:12px;font-weight:800;vertical-align:middle;padding:0 4px;white-space:nowrap;border-bottom:1px solid #fff;color:#fff}
+.grid thead tr.bands th.corner{height:auto}
+.grid thead tr.heads th{top:26px}
+.band.b-ser,.sumh.b-ser{background:#2e7d32}.band.b-saber,.sumh.b-saber{background:#1565c0}.band.b-hacer,.sumh.b-hacer{background:#ef6c00}
+.band.b-auto,.sumh.b-auto{background:#6a1b9a}.band.b-extra,.sumh.b-extra{background:#455a64}.band.b-none{background:#e0e0e0}
+.grid th.col.attp{background:#dff0d8}
+.grid td.attp{background:#eef7ea;font-weight:700;min-width:40px}
+.grid th.col.dir{background:#ede7f6}
+/* resumen */
+.sum-view thead th{height:62px!important;vertical-align:middle;font-size:12px;line-height:1.2;color:#fff;min-width:64px}
+.sum-view thead th small{font-size:11px;font-weight:400}
+.sum-view thead th.corner{background:var(--green)}
+.sum-view thead th.tot{background:#37474f}.sum-view thead th.sit{background:#37474f;min-width:110px}
+.sum-view td{min-width:64px;font-size:15px}
+.sum-view td.tot{font-weight:800;font-size:17px;background:#f3f3f3}
+.sum-view td.sit{font-weight:800;font-size:13px}
+.sum-view td.sit.ok{background:#d8f5e6;color:#0d5c32}.sum-view td.sit.no{background:#FFC7CE;color:#9C0006}
+.sum-view td.rt{font-weight:800;text-align:center;background:#e49edd}
+.ok-t{color:#0d5c32}.no-t{color:#9C0006}
+.sum-view tbody tr.active td:not(.c-n):not(.c-name):not(.sit):not(.tot){background:#fff1b8}
+
+/* notas 1–50 en rojo, mismo fondo que celda vacía */
+.grid td.cell.low{color:#C00000;font-weight:700}
+/* columna AUTO angosta */
+.grid th.col.dir,.grid td.dir{width:40px;min-width:40px}
+.sum-view thead th.b-auto{min-width:48px}.sum-view td{min-width:48px}
+
+/* Evaluación y Autoevaluación en negrita (encabezado y notas) */
+.grid th.col.eva span,.grid th.col.autoh span{font-weight:900;color:#000}
+.grid th.col.eva{background:#d9d9d9}
+.grid td.cell.bold{font-weight:900}

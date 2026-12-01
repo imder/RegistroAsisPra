@@ -25,19 +25,18 @@ function newCourse(extra) {
   return Object.assign({
     id: uid(), unidad: '', prof: '', area: '', grado: '', paralelo: '', nivel: '',
     trimestre: TRIMESTRES[0], anio: new Date().getFullYear(),
-    students: [], dates: [], items: [], att: {}, grades: {}, entMin: 2, entPos: null, obs: {}, hid: []
+    students: [], dates: [], items: [], att: {}, grades: {}, obs: {}, hid: []
   }, extra || {});
 }
 function defaultDB() {
   const c = newCourse();
-  return { v: 1, current: c.id, courses: [c], advance: false, tombstones: [], showEntrevista: true };
+  return { v: 1, current: c.id, courses: [c], advance: false, tombstones: [] };
 }
 function normalizeDB(d) {
   if (!d || !Array.isArray(d.courses) || !d.courses.length) return defaultDB();
-  d.courses = d.courses.map(c => Object.assign(newCourse(), c));
+  d.courses = d.courses.map(c => { const k = Object.assign(newCourse(), c); sortItems(k); return k; });
   if (!d.courses.some(c => c.id === d.current)) d.current = d.courses[0].id;
   d.advance = false;   // al calificar, se queda en el estudiante (no baja al siguiente)
-  d.showEntrevista = d.showEntrevista !== false;
   d.settings = d.settings && typeof d.settings === 'object' ? d.settings : null;
   d.tombstones = Array.isArray(d.tombstones) ? d.tombstones : [];
   return d;
@@ -149,22 +148,66 @@ function planPaste(c, kind, rows, o) {
 
 const attGlyph = v => v === true ? '✓' : (v || '');
 const attClass = v => v === true ? 'on' : ({ L: 'lic', B: 'ban', F: 'fal', A: 'atr' }[v] || '');
-const itemLabel = it => (it.tipo === 'inv' ? '' : '🖥️ ') + it.name;   // las prácticas llevan icono de computadora
+const itemLabel = it => (it.tipo === 'inv' || it.tipo === 'eva' ? '' : '🖥️ ') + it.name;   // las prácticas llevan icono de computadora
 function setAtt(c, sid, did, v) {
   c.att[sid] = c.att[sid] || {};
   if (v) c.att[sid][did] = v; else delete c.att[sid][did];
 }
 
-const ENTREVISTA_MIN = 2;   // actividades sin nota a partir de las cuales corresponde "Entrevista"
-function missingCount(c, sid) {
-  return c.items.slice(0, entIdx(c)).filter(it => { const v = c.grades[sid] && c.grades[sid][it.id]; return v === undefined || v === ''; }).length;
-}
 const isHid = (c, id) => (c.hid || []).includes(id);
-const entMin = c => Math.max(1, parseInt(c.entMin, 10) || ENTREVISTA_MIN);
-const entIdx = c => c.entPos == null ? c.items.length : Math.max(0, Math.min(c.items.length, c.entPos));
-const needsEntrevista = (c, s) => !s.retirado && missingCount(c, s.id) >= entMin(c);
 
 function isNumeric(v) { return v !== '' && v != null && !isNaN(Number(v)); }
+
+/* ---------- dimensiones de la valoración (Ser / Saber / Hacer + Autoevaluación y Extra) ---------- */
+const DIMS = [{ id: 'ser', name: 'SER', w: 10 }, { id: 'saber', name: 'SABER', w: 45 }, { id: 'hacer', name: 'HACER', w: 40 }];
+const DIM_ORDER = { ser: 0, saber: 1, hacer: 2 };
+const DIRECT = [
+  { id: '__auto', name: 'AUTOEVALUACIÓN', short: 'AUTO', band: 'auto', tipo: 'inv', quick: ['5', '4.5', '4', '3.5', '3', '2.5', '2', '1.5', '1', '0'] },
+  { id: '__banda', name: 'BANDA-OLIMPIADAS', short: 'BANDA-OLIMP.', band: 'extra', tipo: 'inv', quick: ['100', '90', '80', '70', '60', '50', '40', '30', '20', '10', '0'] },
+  { id: '__adic', name: 'ADICIONAL MAESTR@', short: 'ADICIONAL', band: 'extra', tipo: 'inv', quick: ['100', '90', '80', '70', '60', '50', '40', '30', '20', '10', '0'] }
+];
+for (const d of DIRECT) d.direct = true;
+const itemDim = it => DIM_ORDER[it.dim] !== undefined ? it.dim : (it.tipo === 'inv' || it.tipo === 'eva' ? 'saber' : 'hacer');
+/* Autoevaluación: 0–5 · Extra (banda-olimpiadas, adicional): 0–100 (el total final nunca pasa de 100) */
+function clampG(id, v) {
+  if (!isNumeric(v)) return v;
+  const max = id === '__auto' ? 5 : (id === '__banda' || id === '__adic') ? 100 : null;
+  return max !== null && Number(v) > max ? String(max) : v;
+}
+function sortItems(c) {   // las actividades se guardan agrupadas por dimensión (Ser, Saber, Hacer), respetando el orden dentro de cada una
+  c.items.forEach(it => { it.dim = itemDim(it); });
+  const idx = new Map(c.items.map((x, i) => [x, i]));
+  c.items.sort((a, b) => DIM_ORDER[a.dim] - DIM_ORDER[b.dim] || idx.get(a) - idx.get(b));
+}
+const colById = (c, id) => c.items.find(x => x.id === id) || DIRECT.find(x => x.id === id);
+const numG = (c, sid, id) => { const v = c.grades[sid] && c.grades[sid][id]; return isNumeric(v) ? Number(v) : null; };
+const r0 = x => Math.round(+x.toFixed(9));
+/* % de asistencia (igual que en tu Excel): atraso = media falta, falta = 1; presente, licencia y banda no descuentan */
+function attPct(c, sid) {
+  const m = c.att[sid] || {};
+  let tot = 0, a = 0, f = 0;
+  for (const d of c.dates) { const v = m[d.id]; if (!v) continue; tot++; if (v === 'A') a++; else if (v === 'F') f++; }
+  if (!tot) return null;
+  const p = r0(((tot - (a / 2 + f)) / tot) * 100);
+  return p > 0 ? p : null;
+}
+/* puntos de una dimensión = promedio de sus notas (la asistencia es la primera nota del Ser) × peso */
+function dimScore(c, sid, dim) {
+  const vals = [];
+  if (dim === 'ser') { const p = attPct(c, sid); if (p !== null) vals.push(p); }
+  for (const it of c.items) if (itemDim(it) === dim) { const v = numG(c, sid, it.id); if (v !== null) vals.push(v); }
+  if (!vals.length) return null;
+  const w = DIMS.find(d => d.id === dim).w;
+  return r0(vals.reduce((x, y) => x + y, 0) / vals.length * w / 100);
+}
+function calcResumen(c, sid) {
+  const ser = dimScore(c, sid, 'ser'), saber = dimScore(c, sid, 'saber'), hacer = dimScore(c, sid, 'hacer');
+  const auto = numG(c, sid, '__auto'), banda = numG(c, sid, '__banda'), adic = numG(c, sid, '__adic');
+  const sum = (ser || 0) + (saber || 0) + (hacer || 0) + (auto || 0) + (banda || 0) + (adic || 0);
+  let total = sum > 100 ? 100 : r0(sum);
+  if (total === 0) total = null;
+  return { ser, saber, hacer, auto, extra: banda === null && adic === null ? null : (banda || 0) + (adic || 0), total, ok: total === null ? null : total >= 50.5 };
+}
 
 /* cálculos (puros, reutilizados por la exportación) */
 function attStats(c, sid) {
@@ -277,44 +320,57 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </styleSheet>`;
 
 function sheetXml(c, opts) {
-  const ent = !!(opts && opts.entrevista);
-  const rows = []; // rows[r] = {cells:[], ht}
-  const put = (r, col, val, style) => {
-    rows[r] = rows[r] || { cells: [] };
-    rows[r].cells.push({ col, val, style });
-  };
-  const ND = c.dates.length, NI = c.items.length;
-  const colD = 2, colI = 2 + ND, colEnt = colI + NI, colEst = colEnt + (ent ? 1 : 0);
-
-  put(1, 0, c.anio, 5); put(1, 1, c.trimestre, 5);
-  put(2, 0, 'UNIDAD:', 5); put(2, 1, c.unidad, 0);
-  put(3, 0, 'PROF.:', 5); put(3, 1, c.prof, 0);
-  put(4, 0, 'ÁREA:', 5); put(4, 1, c.area, 0);
-  put(5, 0, 'GRADO', 5); put(5, 1, `${c.grado}   PARALELO: ${c.paralelo}   NIVEL: ${c.nivel}`, 0);
-  put(6, colD, 'ASISTENCIA', 5); put(6, colI, 'PRÁCTICAS, INVESTIGACIONES', 5);
-
-  const H = 7;
+  sortItems(c);
+  const rows = [];
+  const put = (r, col, val, style) => { rows[r] = rows[r] || { cells: [] }; rows[r].cells.push({ col, val, style }); };
+  const H = 8, widths = { 0: 5, 1: 18, 2: 12, 3: 38 };
+  put(1, 0, `${parseInt(c.trimestre, 10) || 1}º Trimestre`, 5);
+  put(2, 0, `UNIDAD EDUCATIVA "${c.unidad}"`, 5);
+  put(4, 0, 'Maestro(a):', 5); put(4, 3, c.prof, 0);
+  put(5, 0, 'Área:', 5); put(5, 3, c.area, 0);
+  put(6, 0, 'Gestión:', 5); put(6, 3, Number(c.anio) || c.anio, 0);
+  put(7, 0, c.grado, 5); put(7, 3, c.paralelo, 5); put(7, 4, c.nivel, 0);
   rows[H] = { cells: [], ht: 105 };
-  put(H, 0, 'N°', 1); put(H, 1, 'APELLIDOS Y NOMBRES', 1);
-  c.dates.forEach((d, i) => put(H, colD + i, dateLabel(d.date), 6));
-  c.items.forEach((it, i) => put(H, colI + i, itemLabel(it), it.tipo === 'inv' ? 9 : 6));
-  if (ent) put(H, colEnt, 'ENTREVISTA', 6);
-  put(H, colEst, 'Estado', 1);
+  put(H, 0, 'N°', 1); put(H, 1, 'RUDE', 1); put(H, 2, 'C.I.', 1); put(H, 3, 'Estudiantes', 1);
+  let col = 4;
+  const dcol = [];
+  c.dates.forEach((d, i) => { put(H, col, dateLabel(d.date), 6); dcol.push(col); widths[col++] = 5.5; });
+  const L = [];   // columnas de cálculo: {col, k, ...}
+  for (const d of DIMS) {
+    put(2, col, `${d.name[0] + d.name.slice(1).toLowerCase()} ${d.w}`, 1);
+    if (d.id === 'ser') { L.push({ col, k: 'att' }); put(H, col, 'ASISTENCIA', 6); widths[col++] = 7; }
+    c.items.filter(it => itemDim(it) === d.id).forEach(it => { L.push({ col, k: 'item', it }); put(H, col, itemLabel(it), it.tipo === 'inv' ? 9 : 6); widths[col++] = 7; });
+    L.push({ col, k: 'pts', dim: d.id }); put(H, col, `${d.w} Puntos`, 6); widths[col++] = 7;
+  }
+  put(2, col, 'AutoEvaluación 5Pts', 1); L.push({ col, k: 'dir', id: '__auto' }); put(H, col, 'Autoevaluación', 6); widths[col++] = 8;
+  put(2, col, 'Extra', 1); L.push({ col, k: 'dir', id: '__banda' }); put(H, col, 'Banda-Olimpiadas', 6); widths[col++] = 8;
+  L.push({ col, k: 'dir', id: '__adic' }); put(H, col, 'Adicional maestr@', 6); widths[col++] = 8;
+  L.push({ col, k: 'tot' }); put(H, col, 'Promedio Trimestre', 6); widths[col++] = 10;
+  L.push({ col, k: 'sit' }); put(H, col, 'Situación Trimestral', 1); widths[col++] = 15;
+  L.push({ col, k: 'obs' }); put(H, col, 'OBSERVACIONES', 1); widths[col++] = 34;
 
   c.students.forEach((s, k) => {
     const r = H + 1 + k, ret = !!s.retirado;
-    put(r, 0, k + 1, ret ? 3 : 4); put(r, 1, s.name, ret ? 3 : 7);
+    const sm = ret ? null : calcResumen(c, s.id);
+    put(r, 0, k + 1, ret ? 3 : 4); put(r, 1, s.rude || '', ret ? 3 : 4); put(r, 2, s.ci || '', ret ? 3 : 4); put(r, 3, s.name, ret ? 3 : 7);
     c.dates.forEach((d, i) => {
       const v = !ret && c.att[s.id] && c.att[s.id][d.id];
-      put(r, colD + i, attGlyph(v), ret ? 3 : v === true ? 2 : ({ L: 10, B: 11, F: 12, A: 13 }[v] || 4));
+      put(r, dcol[i], attGlyph(v), ret ? 3 : v === true ? 2 : ({ L: 10, B: 11, F: 12, A: 13 }[v] || 4));
     });
-    c.items.forEach((it, i) => {
-      const v = c.grades[s.id] && c.grades[s.id][it.id];
-      const has = !ret && v !== undefined && v !== '';
-      put(r, colI + i, has ? (isNumeric(v) ? Number(v) : v) : '', ret ? 3 : has ? 2 : 8);
+    const num = v => v === null || v === undefined ? '' : v;
+    L.forEach(x => {
+      if (x.k === 'att') { const p = ret ? null : attPct(c, s.id); put(r, x.col, num(p), ret ? 3 : 4); }
+      else if (x.k === 'item' || x.k === 'dir') {
+        const id = x.k === 'item' ? x.it.id : x.id;
+        const v = c.grades[s.id] && c.grades[s.id][id];
+        const has = !ret && v !== undefined && v !== '';
+        put(r, x.col, has ? (isNumeric(v) ? Number(v) : v) : '', ret ? 3 : has ? 2 : 8);
+      }
+      else if (x.k === 'pts') put(r, x.col, ret ? '' : num(sm[x.dim]), ret ? 3 : 7);
+      else if (x.k === 'tot') put(r, x.col, ret ? '' : num(sm.total), ret ? 3 : 4);
+      else if (x.k === 'sit') put(r, x.col, ret ? 'RETIRADO' : sm.ok === null ? '' : sm.ok ? 'APROBADO' : 'REPROBADO', ret ? 3 : sm.ok === false ? 14 : sm.ok ? 2 : 4);
+      else if (x.k === 'obs') put(r, x.col, (c.obs && c.obs[s.id]) || '', ret ? 3 : 7);
     });
-    if (ent) { const fl = needsEntrevista(c, s); put(r, colEnt, fl ? 'Entrevista' : '', ret ? 3 : fl ? 14 : 4); }
-    put(r, colEst, ret ? 'RETIRADO' : '', ret ? 3 : 4);
   });
 
   let xml = '';
@@ -330,8 +386,8 @@ function sheetXml(c, opts) {
     });
     xml += '</row>';
   });
-  const cols = `<cols><col min="1" max="1" width="5" customWidth="1"/><col min="2" max="2" width="38" customWidth="1"/><col min="3" max="${colEnt}" width="5.5" customWidth="1"/>${ent ? `<col min="${colEnt + 1}" max="${colEnt + 1}" width="12" customWidth="1"/>` : ''}<col min="${colEst + 1}" max="${colEst + 1}" width="12" customWidth="1"/></cols>`;
-  const pane = `<pane xSplit="2" ySplit="${H}" topLeftCell="C${H + 1}" activePane="bottomRight" state="frozen"/>`;
+  const cols = `<cols>${Object.keys(widths).map(Number).sort((a, b) => a - b).map(k => `<col min="${k + 1}" max="${k + 1}" width="${widths[k]}" customWidth="1"/>`).join('')}</cols>`;
+  const pane = `<pane xSplit="4" ySplit="${H}" topLeftCell="E${H + 1}" activePane="bottomRight" state="frozen"/>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${xml}</sheetData></worksheet>`;
 }
@@ -584,6 +640,7 @@ function render() {
   renderHeader();
   if (tab === 'asistencia') main.innerHTML = viewAsistencia();
   else if (tab === 'practicas') main.innerHTML = viewPracticas();
+  else if (tab === 'resumen') main.innerHTML = viewResumen();
   else main.innerHTML = viewEstudiantes();
   const w = main.querySelector('.grid-wrap, .list');
   if (w) { w.scrollLeft = sx; w.scrollTop = sy; }
@@ -604,17 +661,18 @@ function scrollToCell() {
   if (r.left < w.left + sticky) wrap.scrollLeft -= w.left + sticky - r.left + 4;
   else if (r.right > w.right) wrap.scrollLeft += r.right - w.right + 4;
 }
+const gradeCols = c => [...c.items.filter(x => !isHid(c, x.id)), ...DIRECT];
 function moveCursor(dx, dy) {
   const c = C(), rows = c.students.filter(x => !x.retirado);
   if (!rows.length) return;
   const clamp = (v, n) => Math.max(0, Math.min(n - 1, v));
   let ri = rows.findIndex(x => x.id === activeSid);
-  if (tab === 'estudiantes') {
+  if (tab === 'estudiantes' || tab === 'resumen') {
     activeSid = rows[clamp(ri < 0 ? 0 : ri + dy, rows.length)].id; render();
-    const el = $('#main .stu.active'); if (el) el.scrollIntoView({ block: 'nearest' });
+    const el = $('#main .stu.active') || $('#main tr.active'); if (el) el.scrollIntoView({ block: 'nearest' });
     return;
   }
-  const cols = tab === 'asistencia' ? c.dates : c.items.filter(x => !isHid(c, x.id));
+  const cols = tab === 'asistencia' ? c.dates : gradeCols(c);
   if (!cols.length) return;
   let ci = cols.findIndex(x => x.id === (anchor && anchor.col));
   if (ri < 0 || ci < 0) { ri = Math.max(ri, 0); ci = Math.max(ci, 0); }
@@ -633,9 +691,9 @@ function onKey(e) {
   if (dlg.open && !sheet) return;
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (arrows[e.key]) { e.preventDefault(); moveCursor(...arrows[e.key]); return; }
-  if (tab === 'estudiantes') return;
+  if (tab === 'estudiantes' || tab === 'resumen') return;
   const c = C();
-  const col = anchor && (tab === 'asistencia' ? c.dates : c.items).find(x => x.id === anchor.col);
+  const col = anchor && (tab === 'asistencia' ? c.dates : gradeCols(c)).find(x => x.id === anchor.col);
   const s = c.students.find(x => x.id === activeSid);
   if (e.key === 'Escape' && sheet) { closeDlg(); return; }
   if (!col || !s || s.retirado) return;
@@ -710,30 +768,62 @@ function viewAsistencia() {
 }
 
 function viewPracticas() {
-  const c = C();
-  let h = `<div class="toolbar">${actMenu([['add-item', '+ Actividad'], ['paste-prac', 'Pegar de Excel'], ['reorder-items', 'Ordenar'], ['toggle-ent', db.showEntrevista ? 'Ocultar Entrevista' : 'Mostrar Entrevista'], ['ent-min', `Entrevista desde ${entMin(c)} faltantes…`], (c.hid || []).some(id => c.items.some(x => x.id === id)) ? ['show-hidden', `Actividades ocultas (${c.items.filter(x => isHid(c, x.id)).length})…`] : null, undoOpt('prac')])}
-    <span class="grow stat hint">${c.items.length} actividades${db.showEntrevista ? ` · ${c.students.filter(s => needsEntrevista(c, s)).length} en entrevista` : ''}</span></div>`;
+  const c = C(); sortItems(c);
+  let h = `<div class="toolbar">${actMenu([['add-item', '+ Actividad'], ['paste-prac', 'Pegar de Excel'], ['reorder-items', 'Ordenar'], (c.hid || []).some(id => c.items.some(x => x.id === id)) ? ['show-hidden', `Actividades ocultas (${c.items.filter(x => isHid(c, x.id)).length})…`] : null, undoOpt('prac')])}
+    <span class="grow stat hint">${c.items.length} actividades</span></div>`;
   if (!c.students.length) return h + noStudents();
-  h += `<div class="grid-wrap"><table class="grid prac-view"><thead><tr><th class="c-n corner">N°</th><th class="c-name corner">APELLIDOS Y NOMBRES</th>`;
-  const ei = db.showEntrevista ? entIdx(c) : -1;
-  const entTh = `<th class="col ent"><span>ENTREVISTA</span></th>`;
-  c.items.forEach((it, i) => { if (i === ei) h += entTh; if (isHid(c, it.id)) return; h += `<th class="col ${colAct(it.id)} ${it.tipo === 'inv' ? 'inv' : 'prac'}" data-hi="${it.id}">${it.img ? `<img class="th-img" src="${it.img}" alt="">` : ''}<span>${it.tipo === 'inv' ? '' : '<i class="ic">🖥️</i> '}${esc(it.name)}</span></th>`; });
-  if (ei === c.items.length) h += entTh;
-  h += `<th class="col obs"><span>OBSERVACIONES</span></th>`;
+  const BAND = { ser: 'SER 10', saber: 'SABER 45', hacer: 'HACER 40', auto: 'AUTO', extra: 'EXTRA' };
+  const cols = [{ k: 'att', band: 'ser' }];   // el % de asistencia es la primera nota del Ser
+  c.items.forEach(it => { if (!isHid(c, it.id)) cols.push({ k: 'item', it, band: itemDim(it) }); });
+  DIRECT.forEach(d => cols.push({ k: 'dir', d, band: d.band }));
+  cols.push({ k: 'obs', band: '' });
+  // fila superior: bandas por dimensión
+  let bands = '';
+  for (let a = 0; a < cols.length;) { let b = a; while (b < cols.length && cols[b].band === cols[a].band) b++; bands += `<th class="band b-${cols[a].band || 'none'}" colspan="${b - a}">${BAND[cols[a].band] || ''}</th>`; a = b; }
+  h += `<div class="grid-wrap"><table class="grid prac-view"><thead><tr class="bands"><th class="c-n corner" rowspan="2">N°</th><th class="c-name corner" rowspan="2">APELLIDOS Y NOMBRES</th>${bands}</tr><tr class="heads">`;
+  cols.forEach(x => {
+    if (x.k === 'att') h += `<th class="col attp"><span>ASISTENCIA %</span></th>`;
+    else if (x.k === 'obs') h += `<th class="col obs"><span>OBSERVACIONES</span></th>`;
+    else if (x.k === 'dir') h += `<th class="col dir ${x.d.id === '__auto' ? 'autoh' : ''} ${colAct(x.d.id)}"><span>${x.d.short}</span></th>`;
+    else { const it = x.it; h += `<th class="col ${colAct(it.id)} ${it.tipo === 'inv' ? 'inv' : it.tipo === 'eva' ? 'eva' : 'prac'}" data-hi="${it.id}">${it.img ? `<img class="th-img" src="${it.img}" alt="">` : ''}<span>${it.tipo === 'inv' || it.tipo === 'eva' ? '' : '<i class="ic">🖥️</i> '}${esc(it.name)}</span></th>`; }
+  });
   h += `</tr></thead><tbody>`;
   c.students.forEach((s, k) => {
     const ret = s.retirado;
     h += `<tr class="${ret ? 'retirado' : s.id === activeSid ? 'active' : ''}">${rowHead(c, s, k)}`;
-    const entTd = needsEntrevista(c, s) ? `<td class="ent flag" title="Le faltan ${missingCount(c, s.id)} actividades (antes de Entrevista)">Entrevista</td>` : `<td class="ent"></td>`;
-    c.items.forEach((it, i) => {
-      if (i === ei) h += entTd;
-      if (isHid(c, it.id)) return;
-      const v = c.grades[s.id] && c.grades[s.id][it.id];
+    const gcell = (id, extra, cls) => {
+      const v = c.grades[s.id] && c.grades[s.id][id];
       const has = !ret && v !== undefined && v !== '';
-      h += `<td class="cell ${has ? 'on' : 'pend'} ${colAct(it.id)}" ${ret ? '' : `data-g="${s.id}|${it.id}"`}>${has ? esc(v) : ''}</td>`;
+      const low = has && !extra && isNumeric(v) && Number(v) >= 1 && Number(v) <= 50;   // notas de 1 a 50: texto rojo
+      return `<td class="cell ${has && !low ? 'on' : 'pend'} ${low ? 'low' : ''} ${extra} ${cls || ''} ${colAct(id)}" ${ret ? '' : `data-g="${s.id}|${id}"`}>${has ? esc(v) : ''}</td>`;
+    };
+    cols.forEach(x => {
+      if (x.k === 'att') { const p = ret ? null : attPct(c, s.id); h += `<td class="attp">${p === null ? '' : p}</td>`; }
+      else if (x.k === 'obs') h += `<td class="obs" ${ret ? '' : `data-obs="${s.id}"`}>${ret ? '' : esc((c.obs && c.obs[s.id]) || '')}</td>`;
+      else if (x.k === 'dir') h += gcell(x.d.id, 'dir', x.d.id === '__auto' ? 'bold' : '');
+      else h += gcell(x.it.id, '', x.it.tipo === 'eva' ? 'bold' : '');
     });
-    if (ei === c.items.length) h += entTd;
-    h += `<td class="obs" ${ret ? '' : `data-obs="${s.id}"`}>${ret ? '' : esc((c.obs && c.obs[s.id]) || '')}</td>`;
+    h += `</tr>`;
+  });
+  return h + `</tbody></table></div>`;
+}
+
+/* ---------- Resumen: puntos por dimensión, promedio final y situación ---------- */
+function viewResumen() {
+  const c = C(); sortItems(c);
+  if (!c.students.length) return noStudents();
+  const rows = c.students.map(s => ({ s, r: s.retirado ? null : calcResumen(c, s.id) }));
+  const ap = rows.filter(x => x.r && x.r.ok === true).length, rp = rows.filter(x => x.r && x.r.ok === false).length;
+  let h = `<div class="toolbar"><span class="stat"><b class="ok-t">Aprobados: ${ap}</b> · <b class="no-t">Reprobados: ${rp}</b></span><span class="grow stat hint">Aprobado desde 51 puntos</span></div>`;
+  h += `<div class="grid-wrap"><table class="grid sum-view"><thead><tr><th class="c-n corner">N°</th><th class="c-name corner">APELLIDOS Y NOMBRES</th>
+    <th class="sumh b-ser">SER<br><small>10</small></th><th class="sumh b-saber">SABER<br><small>45</small></th><th class="sumh b-hacer">HACER<br><small>40</small></th>
+    <th class="sumh b-auto">AUTO<br><small>5</small></th><th class="sumh b-extra">EXTRA</th><th class="sumh tot">PROMEDIO<br>FINAL</th><th class="sumh sit">SITUACIÓN<br>TRIMESTRAL</th></tr></thead><tbody>`;
+  rows.forEach(({ s, r }, k) => {
+    const ret = s.retirado, f = v => v === null || v === undefined ? '' : v;
+    h += `<tr class="${ret ? 'retirado' : s.id === activeSid ? 'active' : ''}">${rowHead(c, s, k)}`;
+    if (ret) h += `<td colspan="7" class="rt">RETIRADO</td>`;
+    else h += `<td>${f(r.ser)}</td><td>${f(r.saber)}</td><td>${f(r.hacer)}</td><td>${f(r.auto)}</td><td>${f(r.extra)}</td><td class="tot">${f(r.total)}</td>
+      <td class="sit ${r.ok === null ? '' : r.ok ? 'ok' : 'no'}">${r.ok === null ? '' : r.ok ? 'APROBADO' : 'REPROBADO'}</td>`;
     h += `</tr>`;
   });
   return h + `</tbody></table></div>`;
@@ -868,11 +958,12 @@ function imgView(iid) {
 }
 function itemDialog(iid) {
   const c = C(), it = iid ? c.items.find(x => x.id === iid) : null;
-  const suggest = t => `${t === 'inv' ? 'INVESTIGACION' : 'P'}${c.items.filter(x => x.tipo === t).length + 1}${t === 'inv' ? '' : '-'}`;
+  const suggest = t => t === 'eva' ? 'EVALUACION' : `${t === 'inv' ? 'INVESTIGACION' : 'P'}${c.items.filter(x => x.tipo === t).length + 1}${t === 'inv' ? '' : '-'}`;
   const t0 = it ? it.tipo : 'prac';
   let img = (it && it.img) || '';
   openDlg(`<h3>${it ? 'Editar actividad' : 'Nueva actividad'}</h3>
-    <label>Tipo<select id="it"><option value="prac" ${t0 !== 'inv' ? 'selected' : ''}>Práctica</option><option value="inv" ${t0 === 'inv' ? 'selected' : ''}>Investigación</option></select></label>
+    <label>Tipo<select id="it"><option value="prac" ${t0 === 'prac' ? 'selected' : ''}>Práctica</option><option value="inv" ${t0 === 'inv' ? 'selected' : ''}>Investigación</option><option value="eva" ${t0 === 'eva' ? 'selected' : ''}>Evaluación</option></select></label>
+    <label>Dimensión<select id="idim">${DIMS.map(d => `<option value="${d.id}" ${(it ? itemDim(it) : 'hacer') === d.id ? 'selected' : ''}>${d.name[0] + d.name.slice(1).toLowerCase()} (${d.w} pts)</option>`).join('')}</select></label>
     <label>Nombre<input id="iv" value="${esc(it ? it.name : suggest(t0))}" maxlength="40" autocomplete="off"></label>
     <div class="img-edit"><span class="lbl">Imagen de la actividad (opcional)</span>
       <div class="img-row"><div class="img-prev" id="ip"></div>
@@ -896,6 +987,7 @@ function itemDialog(iid) {
         f.querySelector('#it').onchange = e => {
           const inp = f.querySelector('#iv');
           if (inp.value === last) { last = suggest(e.target.value); inp.value = last; }
+          if (e.target.value === 'eva') f.querySelector('#idim').value = 'saber';
         };
       }
       const hb = f.querySelector('#hide');
@@ -912,21 +1004,23 @@ function itemDialog(iid) {
   function doSave() {
     const name = $('#iv').value.trim(); if (!name) return;
     const tp = $('#it').value;
-    if (it) { it.name = name; it.tipo = tp; if (img) it.img = img; else delete it.img; }
-    else c.items.push(img ? { id: uid(), name, tipo: tp, img } : { id: uid(), name, tipo: tp });
+    const dim = $('#idim').value;
+    if (it) { it.name = name; it.tipo = tp; it.dim = dim; if (img) it.img = img; else delete it.img; }
+    else c.items.push(img ? { id: uid(), name, tipo: tp, dim, img } : { id: uid(), name, tipo: tp, dim });
+    sortItems(c);
     save(); closeDlg(); render();
   }
 }
 
 function gradeDialog(sid, iid) {
-  const c = C(), s = c.students.find(x => x.id === sid), it = c.items.find(x => x.id === iid);
+  const c = C(), s = c.students.find(x => x.id === sid), it = colById(c, iid);
   if (!s || !it) return;
   const cur = (c.grades[sid] && c.grades[sid][iid]) ?? '';
   activeSid = sid;
   render();
   openDlg(`<div class="gb-top"><span class="who">${c.students.indexOf(s) + 1} · ${esc(s.name)}</span><small>${esc(itemLabel(it))}</small>
       <label class="adv"><input type="checkbox" id="adv" ${db.advance ? 'checked' : ''}> Siguiente</label><button type="button" class="gb-x" id="cx" aria-label="Cerrar">✕</button></div>
-    <div class="gb-row"><div class="quick gq">${QUICK.map(v => `<button type="button" data-v="${v}" class="${v === String(cur) ? 'sel' : ''}">${v}</button>`).join('')}</div>
+    <div class="gb-row"><div class="quick gq">${(it.quick || QUICK).map(v => `<button type="button" data-v="${v}" class="${v === String(cur) ? 'sel' : ''}">${v}</button>`).join('')}</div>
     <button type="button" class="btn sec" id="clr" aria-label="Borrar nota">⌫</button></div>
     <div class="gb-hint">Para escribir otra nota: doble toque en la celda</div>`,
     f => {
@@ -938,7 +1032,7 @@ function gradeDialog(sid, iid) {
   function commit(v) {
     db.advance = $('#adv').checked;
     c.grades[sid] = c.grades[sid] || {};
-    if (v === '') delete c.grades[sid][iid]; else c.grades[sid][iid] = v;
+    if (v === '') delete c.grades[sid][iid]; else c.grades[sid][iid] = clampG(iid, v);
     save(); render();
     if (db.advance) {
       const idx = c.students.findIndex(x => x.id === sid);
@@ -965,7 +1059,7 @@ function startEdit(sid, iid, initial) {
   let done = false;
   const finish = (move) => {
     if (done) return; done = true;
-    const v = inp.value.trim();
+    const v = clampG(iid, inp.value.trim());
     if (v !== String(cur)) {
       c.grades[sid] = c.grades[sid] || {};
       if (v === '') delete c.grades[sid][iid]; else c.grades[sid][iid] = v;
@@ -1009,26 +1103,11 @@ function attChooser(sid, did) {
 }
 
 /* ---------- ordenar columnas ---------- */
-function entMinDialog() {
-  const c = C();
-  openDlg(`<h3>Columna Entrevista</h3>
-    <label>Mostrar "Entrevista" cuando falten esta cantidad de actividades (o más)<input type="number" id="em" min="1" max="99" value="${entMin(c)}" inputmode="numeric"></label>
-    <div class="actions"><button type="button" class="btn sec" id="cx">Cancelar</button><button class="btn" id="ok">Guardar</button></div>`,
-    f => { f.querySelector('#cx').onclick = closeDlg; f.querySelector('#ok').onclick = doSave; }, doSave);
-  function doSave() {
-    const n = parseInt($('#em').value, 10);
-    if (!(n >= 1)) { toast('Escribe un número mayor a 0'); return; }
-    c.entMin = n; save(); closeDlg(); render();
-  }
-}
 function reorderDialog(kind) {
   const c = C();
-  const withEnt = kind === 'items' && db.showEntrevista;
-  const ENT = { id: '__ent', ent: true };
   let arr = kind === 'dates' ? c.dates : c.items.slice();
-  if (withEnt) arr.splice(entIdx(c), 0, ENT);
-  const label = x => x.ent ? 'ENTREVISTA' : kind === 'dates' ? dateLabel(x.date) : itemLabel(x) + (isHid(c, x.id) ? ' (oculta)' : '');
-  const sync = () => { if (kind !== 'items') return; const k = arr.indexOf(ENT); c.items = arr.filter(x => x !== ENT); if (k >= 0) c.entPos = k >= c.items.length ? null : k; };
+  const label = x => kind === 'dates' ? dateLabel(x.date) : itemLabel(x) + ' · ' + (DIMS.find(d => d.id === itemDim(x)) || {}).name + (isHid(c, x.id) ? ' (oculta)' : '');
+  const sync = () => { if (kind !== 'items') return; c.items = arr.slice(); sortItems(c); arr = c.items.slice(); };
   let hl = -1;
   openDlg(`<h3>${kind === 'dates' ? 'Ordenar fechas' : 'Ordenar actividades'}</h3>
     <div class="stat">Mueve cada columna con las flechas: ⤒ al inicio · ▲ una antes · ▼ una después · ⤓ al final.</div>
@@ -1044,13 +1123,13 @@ function reorderDialog(kind) {
         const j = { top: 0, up: i - 1, down: i + 1, bot: arr.length - 1 }[b.dataset.m];
         if (j < 0 || j >= arr.length || j === i) return;
         const [x] = arr.splice(i, 1); arr.splice(j, 0, x);
-        hl = j; sync(); save(); render(); draw();
+        hl = j; sync(); if (kind === 'items') hl = arr.indexOf(x); save(); render(); draw();
       };
       draw();
     });
   function draw() {
     const box = $('#rol'), top = box.scrollTop;
-    box.innerHTML = arr.map((x, i) => `<div class="ro-row ${i === hl ? 'hl' : ''} ${x.ent ? 'ro-ent' : ''}" data-i="${i}"><span class="ro-n">${i + 1}</span><span class="ro-t">${esc(label(x))}</span>
+    box.innerHTML = arr.map((x, i) => `<div class="ro-row ${i === hl ? 'hl' : ''} " data-i="${i}"><span class="ro-n">${i + 1}</span><span class="ro-t">${esc(label(x))}</span>
       <button type="button" data-m="top" ${i === 0 ? 'disabled' : ''}>⤒</button><button type="button" data-m="up" ${i === 0 ? 'disabled' : ''}>▲</button>
       <button type="button" data-m="down" ${i === arr.length - 1 ? 'disabled' : ''}>▼</button><button type="button" data-m="bot" ${i === arr.length - 1 ? 'disabled' : ''}>⤓</button></div>`).join('') || '<div class="stat">No hay columnas.</div>';
     box.scrollTop = top;
@@ -1203,14 +1282,13 @@ async function codeHash(t) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normCode(t)));
   return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
 }
-function buildPublic(c, s, showEnt, imgIds) {
-  const ei = entIdx(c);
-  const acts = c.items.map((it, i) => {
+function buildPublic(c, s, imgIds) {
+  const acts = c.items.map(it => {
     const v = c.grades[s.id] && c.grades[s.id][it.id];
-    return { n: it.name, t: it.tipo, v: v === undefined ? '' : String(v), c: i < ei, im: (imgIds && imgIds[it.id]) || '' };
+    return { n: it.name, t: it.tipo, v: v === undefined ? '' : String(v), c: true, im: (imgIds && imgIds[it.id]) || '' };
   });
   const missing = acts.filter(a => a.c && a.v === '').length;
-  return { name: s.name, curso: courseShort(c), tri: c.trimestre || '', area: c.area || '', prof: c.prof || '', anio: c.anio || '', acts, missing, min: entMin(c), ent: !!showEnt && missing >= entMin(c) };
+  return { name: s.name, curso: courseShort(c), tri: c.trimestre || '', area: c.area || '', prof: c.prof || '', anio: c.anio || '', acts, missing };
 }
 async function publishConsulta() {
   if (!Sync.tr || !Sync.user) { toast('Primero inicia sesión con Google (☁)'); return; }
@@ -1225,7 +1303,7 @@ async function publishConsulta() {
     if (s.retirado) continue;
     const codes = [s.rude, s.ci].filter(x => x && String(x).trim());
     if (!codes.length) { sinCodigo++; continue; }
-    const data = JSON.stringify(buildPublic(c, s, db.showEntrevista, byCourse[c.id]));
+    const data = JSON.stringify(buildPublic(c, s, byCourse[c.id]));
     for (const code of codes) docs[await codeHash(code)] = data;
   }
   const stale = (db.pubIds || []).filter(id => !(id in docs));
@@ -1353,11 +1431,14 @@ function importDialog(sheets) {
           const mode = (f.querySelector(`select[data-imp="${i}"]`) || {}).value;
           const old = mode === 'replace' ? existing(sh) : null;
           const c = newCourse({ unidad: gen.unidad, prof: gen.prof, area: gen.area, anio: sh.info.anio || gen.anio, grado: sh.info.grado, paralelo: sh.info.paralelo, nivel: sh.info.nivel, trimestre: TRI_FROM(sh.info.trimestre) });
-          c.students = sh.students.map(x => ({ id: uid(), name: x.name, retirado: x.retirado }));
+          c.students = sh.students.map(x => ({ id: uid(), name: x.name, retirado: x.retirado, rude: x.rude || '', ci: x.ci || '' }));
           c.dates = sh.dates.map(x => ({ id: uid(), date: x.date }));
-          c.items = sh.items.map(x => ({ id: uid(), name: x.name, tipo: x.tipo }));
+          c.items = sh.items.map(x => ({ id: uid(), name: x.name, tipo: x.tipo, dim: x.dim }));
           sh.att.forEach(a => { (c.att[c.students[a.s].id] = c.att[c.students[a.s].id] || {})[c.dates[a.d].id] = a.v; });
           sh.grades.forEach(a => { (c.grades[c.students[a.s].id] = c.grades[c.students[a.s].id] || {})[c.items[a.i].id] = a.v; });
+          (sh.direct || []).forEach(a => { (c.grades[c.students[a.s].id] = c.grades[c.students[a.s].id] || {})[a.k] = a.v; });
+          sh.students.forEach((x, k) => { if (x.obs) c.obs[c.students[k].id] = x.obs; });
+          sortItems(c);
           c.updatedAt = now;
           if (old) { c.id = old.id; db.courses[db.courses.indexOf(old)] = c; }
           else { db.courses = db.courses.filter(x => x.updatedAt || !isPristine(x)); db.courses.push(c); }
@@ -1371,7 +1452,7 @@ function importDialog(sheets) {
 }
 
 function doExportXlsx() {
-  download(buildXlsx(sortedCourses(db.courses), { entrevista: db.showEntrevista }), `registro-escolar-${todayISO()}.xlsx`);
+  download(buildXlsx(sortedCourses(db.courses)), `registro-escolar-${todayISO()}.xlsx`);
   toast('Excel exportado (todos los cursos, una hoja por curso)');
 }
 function doExportJson() {
@@ -1423,14 +1504,12 @@ function onMenu(act) {
 }
 
 function runAct(a) {
-  if (a === 'toggle-ent') { db.showEntrevista = !db.showEntrevista; persist(); render(); }
-  else if (a === 'add-date') addDateDialog();
+  if (a === 'add-date') addDateDialog();
   else if (a === 'paste-att') pasteGridDialog('att');
   else if (a === 'paste-prac') pasteGridDialog('prac');
   else if (a === 'reorder-dates') reorderDialog('dates');
   else if (a === 'reorder-items') reorderDialog('items');
   else if (a === 'undo-paste') undoPaste();
-  else if (a === 'ent-min') entMinDialog();
   else if (a === 'show-hidden') hiddenDialog();
   else if (a === 'add-item') itemDialog(null);
   else if (a === 'add-student') studentDialog(null);
@@ -1504,4 +1583,4 @@ function init() {
 }
 
 if (typeof document !== 'undefined' && document.getElementById) init();
-if (typeof module !== 'undefined') module.exports = { isHid, buildPublic, planCodes, missingCount, needsEntrevista, sortedCourses, courseCmp, splitName, sheetName, itemLabel, parsePaste, planPaste, detectNameCol, looksLikeHeader, attMark, normName, courseShort, buildXlsx, newCourse, attStats, average, dateLabel, normalizeDB, mergeRemote, pendingWrites, isPristine };
+if (typeof module !== 'undefined') module.exports = { attPct, dimScore, calcResumen, sortItems, itemDim, DIMS, isHid, buildPublic, planCodes, sortedCourses, courseCmp, splitName, sheetName, itemLabel, parsePaste, planPaste, detectNameCol, looksLikeHeader, attMark, normName, courseShort, buildXlsx, newCourse, attStats, average, dateLabel, normalizeDB, mergeRemote, pendingWrites, isPristine };

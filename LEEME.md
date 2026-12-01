@@ -36,8 +36,6 @@ En el dispositivo origen: **⋮ → Copia de seguridad (.json)**. En el destino:
 ## Importante
 Los datos viven en el navegador de cada dispositivo. Si borras los datos del navegador o desinstalas la app, se pierden: haz copias de seguridad con frecuencia.
 
-## Columna ENTREVISTA (pestaña Prácticas)
-Muestra "Entrevista" cuando al estudiante le faltan 2 o más actividades (celdas sin nota). Se oculta/muestra con el botón "Ocultar/Mostrar Entrevista" y también se incluye en el Excel exportado cuando está visible.
 
 ## Consulta para estudiantes
 `consulta.html`: el estudiante ingresa su RUDE o C.I. y ve actividades realizadas, faltantes y si tiene entrevista. Requiere Firebase y las reglas de SINCRONIZACION.md (sección "Página de consulta"). Registra los códigos en Estudiantes y publica con ⋮ → Publicar consulta de estudiantes.
@@ -50,3 +48,14 @@ Muestra "Entrevista" cuando al estudiante le faltan 2 o más actividades (celdas
 
 ## Imagen de actividad
 En Prácticas, toca el encabezado de la actividad → "Imagen de la actividad" → Elegir imagen (se reduce automáticamente). Aparece una miniatura en el encabezado; tócala para verla ampliada.
+
+## Estructura nueva: Asistencia · Notas · Resumen · Estudiantes
+- **Asistencia**: igual que antes.
+- **Notas**: las actividades se agrupan por dimensión — **Ser (10)**, **Saber (45)**, **Hacer (40)** — más **Autoevaluación (0–5)** y **Extra** (Banda-Olimpiadas y Adicional maestr@, puntos directos). El **% de asistencia** va solo como primera nota del Ser. Al crear/editar una actividad eliges su dimensión.
+- **Resumen**: puntos de cada dimensión (promedio de sus notas × peso, redondeado como en tu Excel), Extra, **Promedio final** (suma, máximo 100) y **Situación** (Aprobado desde 51 / Reprobado).
+- **Estudiantes**: agregar uno por uno, pegar lista, editar (incluye RUDE y C.I.).
+- Importar desde Excel reconoce la planilla con Ser/Saber/Hacer (incluye RUDE, C.I., autoevaluación y extras); Exportar genera la misma estructura.
+- Las actividades que ya tenías: las prácticas pasan a **Hacer** y las investigaciones a **Saber** (puedes cambiarlo editando cada actividad).
+
+## Cambios recientes
+- Notas del 1 al 50 se ven en rojo (#C00000). La dimensión Ser (asistencia) no se muestra en Notas, pero sigue sumando en el Resumen. La columna Entrevista fue eliminada. La dimensión Autoevaluación se llama **AUTO**.
