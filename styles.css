@@ -290,3 +290,11 @@ dialog.sheet #dlgForm{gap:6px;padding:8px max(12px,env(safe-area-inset-right)) c
 .grid th.col.eva span,.grid th.col.autoh span{font-weight:900;color:#000}
 .grid th.col.eva{background:#d9d9d9}
 .grid td.cell.bold{font-weight:900}
+
+/* promedio final en Notas / Resumen */
+.band.b-tot{background:#37474f}
+.grid th.col.totp{background:#cfd8dc}
+.grid th.col.totp span{font-weight:900;color:#000}
+.grid td.totp{font-weight:900;font-size:15px;background:#f3f3f3;min-width:46px}
+.grid tbody tr.active td.totp{background:#f3f3f3!important}
+.grid td.totp.low,.sum-view td.tot.low{color:#C00000}

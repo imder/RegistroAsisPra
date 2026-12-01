@@ -25,7 +25,7 @@ function newCourse(extra) {
   return Object.assign({
     id: uid(), unidad: '', prof: '', area: '', grado: '', paralelo: '', nivel: '',
     trimestre: TRIMESTRES[0], anio: new Date().getFullYear(),
-    students: [], dates: [], items: [], att: {}, grades: {}, obs: {}, hid: []
+    students: [], dates: [], items: [], att: {}, grades: {}, obs: {}, hid: [], hideExtra: false
   }, extra || {});
 }
 function defaultDB() {
@@ -661,7 +661,7 @@ function scrollToCell() {
   if (r.left < w.left + sticky) wrap.scrollLeft -= w.left + sticky - r.left + 4;
   else if (r.right > w.right) wrap.scrollLeft += r.right - w.right + 4;
 }
-const gradeCols = c => [...c.items.filter(x => !isHid(c, x.id)), ...DIRECT];
+const gradeCols = c => [...c.items.filter(x => !isHid(c, x.id)), ...DIRECT.filter(d => !(c.hideExtra && d.band === 'extra'))];
 function moveCursor(dx, dy) {
   const c = C(), rows = c.students.filter(x => !x.retirado);
   if (!rows.length) return;
@@ -769,13 +769,14 @@ function viewAsistencia() {
 
 function viewPracticas() {
   const c = C(); sortItems(c);
-  let h = `<div class="toolbar">${actMenu([['add-item', '+ Actividad'], ['paste-prac', 'Pegar de Excel'], ['reorder-items', 'Ordenar'], (c.hid || []).some(id => c.items.some(x => x.id === id)) ? ['show-hidden', `Actividades ocultas (${c.items.filter(x => isHid(c, x.id)).length})…`] : null, undoOpt('prac')])}
+  let h = `<div class="toolbar">${actMenu([['add-item', '+ Actividad'], ['paste-prac', 'Pegar de Excel'], ['reorder-items', 'Ordenar'], ['toggle-extra', c.hideExtra ? 'Mostrar Extra' : 'Ocultar Extra'], (c.hid || []).some(id => c.items.some(x => x.id === id)) ? ['show-hidden', `Actividades ocultas (${c.items.filter(x => isHid(c, x.id)).length})…`] : null, undoOpt('prac')])}
     <span class="grow stat hint">${c.items.length} actividades</span></div>`;
   if (!c.students.length) return h + noStudents();
-  const BAND = { ser: 'SER 10', saber: 'SABER 45', hacer: 'HACER 40', auto: 'AUTO', extra: 'EXTRA' };
+  const BAND = { ser: 'SER 10', saber: 'SABER 45', hacer: 'HACER 40', auto: 'AUTO', extra: 'EXTRA', tot: 'TOTAL' };
   const cols = [{ k: 'att', band: 'ser' }];   // el % de asistencia es la primera nota del Ser
   c.items.forEach(it => { if (!isHid(c, it.id)) cols.push({ k: 'item', it, band: itemDim(it) }); });
-  DIRECT.forEach(d => cols.push({ k: 'dir', d, band: d.band }));
+  DIRECT.forEach(d => { if (!(c.hideExtra && d.band === 'extra')) cols.push({ k: 'dir', d, band: d.band }); });
+  cols.push({ k: 'tot', band: 'tot' });
   cols.push({ k: 'obs', band: '' });
   // fila superior: bandas por dimensión
   let bands = '';
@@ -783,6 +784,7 @@ function viewPracticas() {
   h += `<div class="grid-wrap"><table class="grid prac-view"><thead><tr class="bands"><th class="c-n corner" rowspan="2">N°</th><th class="c-name corner" rowspan="2">APELLIDOS Y NOMBRES</th>${bands}</tr><tr class="heads">`;
   cols.forEach(x => {
     if (x.k === 'att') h += `<th class="col attp"><span>ASISTENCIA %</span></th>`;
+    else if (x.k === 'tot') h += `<th class="col totp"><span>PROMEDIO FINAL</span></th>`;
     else if (x.k === 'obs') h += `<th class="col obs"><span>OBSERVACIONES</span></th>`;
     else if (x.k === 'dir') h += `<th class="col dir ${x.d.id === '__auto' ? 'autoh' : ''} ${colAct(x.d.id)}"><span>${x.d.short}</span></th>`;
     else { const it = x.it; h += `<th class="col ${colAct(it.id)} ${it.tipo === 'inv' ? 'inv' : it.tipo === 'eva' ? 'eva' : 'prac'}" data-hi="${it.id}">${it.img ? `<img class="th-img" src="${it.img}" alt="">` : ''}<span>${it.tipo === 'inv' || it.tipo === 'eva' ? '' : '<i class="ic">🖥️</i> '}${esc(it.name)}</span></th>`; }
@@ -799,6 +801,7 @@ function viewPracticas() {
     };
     cols.forEach(x => {
       if (x.k === 'att') { const p = ret ? null : attPct(c, s.id); h += `<td class="attp">${p === null ? '' : p}</td>`; }
+      else if (x.k === 'tot') { const t = ret ? null : calcResumen(c, s.id).total; h += `<td class="totp ${t !== null && t <= 50 ? 'low' : ''}">${t === null ? '' : t}</td>`; }
       else if (x.k === 'obs') h += `<td class="obs" ${ret ? '' : `data-obs="${s.id}"`}>${ret ? '' : esc((c.obs && c.obs[s.id]) || '')}</td>`;
       else if (x.k === 'dir') h += gcell(x.d.id, 'dir', x.d.id === '__auto' ? 'bold' : '');
       else h += gcell(x.it.id, '', x.it.tipo === 'eva' ? 'bold' : '');
@@ -822,7 +825,7 @@ function viewResumen() {
     const ret = s.retirado, f = v => v === null || v === undefined ? '' : v;
     h += `<tr class="${ret ? 'retirado' : s.id === activeSid ? 'active' : ''}">${rowHead(c, s, k)}`;
     if (ret) h += `<td colspan="7" class="rt">RETIRADO</td>`;
-    else h += `<td>${f(r.ser)}</td><td>${f(r.saber)}</td><td>${f(r.hacer)}</td><td>${f(r.auto)}</td><td>${f(r.extra)}</td><td class="tot">${f(r.total)}</td>
+    else h += `<td>${f(r.ser)}</td><td>${f(r.saber)}</td><td>${f(r.hacer)}</td><td>${f(r.auto)}</td><td>${f(r.extra)}</td><td class="tot ${r.total !== null && r.total <= 50 ? 'low' : ''}">${f(r.total)}</td>
       <td class="sit ${r.ok === null ? '' : r.ok ? 'ok' : 'no'}">${r.ok === null ? '' : r.ok ? 'APROBADO' : 'REPROBADO'}</td>`;
     h += `</tr>`;
   });
@@ -1504,7 +1507,8 @@ function onMenu(act) {
 }
 
 function runAct(a) {
-  if (a === 'add-date') addDateDialog();
+  if (a === 'toggle-extra') { const c = C(); c.hideExtra = !c.hideExtra; save(c); render(); }
+  else if (a === 'add-date') addDateDialog();
   else if (a === 'paste-att') pasteGridDialog('att');
   else if (a === 'paste-prac') pasteGridDialog('prac');
   else if (a === 'reorder-dates') reorderDialog('dates');
