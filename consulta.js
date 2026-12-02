@@ -20,8 +20,8 @@ function resumen(r) {
   return `<h3>Resumen</h3><div class="rsm">${cell('Ser<br>10', r.ser)}${cell('Saber<br>45', r.saber)}${cell('Hacer<br>40', r.hacer)}${cell('Auto<br>5', r.auto)}${cell('Promedio<br>final', r.total, r.total !== null && r.total !== '' && r.total < 51 ? 'low' : 'fin')}</div>`;
 }
 function show(d) {
-  /* sin nota, o con 20 puntos (excepto Evaluación), se considera pendiente */
-  const pend = a => a.v === '' || (a.t !== 'eva' && String(a.v).trim() === '20');
+  /* sin nota, o con 1 o 20 puntos (excepto Evaluación), se considera pendiente */
+  const pend = a => a.v === '' || (a.t !== 'eva' && ['1', '20'].includes(String(a.v).trim()));
   const counted = d.acts.filter(a => a.c);
   const done = counted.filter(a => !pend(a)), miss = counted.filter(pend);
   const row = a => {

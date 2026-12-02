@@ -68,7 +68,7 @@ promedio, cualitativo, situación y estado (Efectivo / Retirado). Admite hasta 4
 Al abrirlo en Excel se recalculan las fórmulas y los gráficos.
 
 ## Página de consulta: Resumen y notas de 20 puntos
-- Las actividades con 20 puntos (excepto las de tipo Evaluación) se muestran como **Falta** y cuentan como faltantes.
+- Las actividades con 1 o 20 puntos (excepto las de tipo Evaluación) se muestran como **Falta** y cuentan como faltantes.
 - La consulta muestra el **Resumen** (Ser, Saber, Hacer, Auto y Promedio final; sin la nota Extra).
 - Menú ⋮ → **Consulta: ocultar/mostrar Resumen** activa o desactiva ese bloque. Con la consulta por internet hay que volver a publicar; en red local con carpeta vinculada se actualiza sola.
 
