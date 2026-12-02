@@ -820,12 +820,100 @@ function viewPracticas() {
 }
 
 /* ---------- Resumen: puntos por dimensión, promedio final y situación ---------- */
+/* ---------- promedio anual (lógica pura) ---------- */
+const BOLSEP = '|';
+function courseKey(k) {
+  return [parseInt(k.grado, 10) || normName(k.grado), normName(k.paralelo), normName(k.nivel), String(k.anio || ''), normName(k.area)].join(BOLSEP);
+}
+function findBoletinRow(rows, s) {
+  const code = x => String(x || '').trim();
+  if (code(s.rude)) { const m = rows.find(r => code(r.r) && code(r.r) === code(s.rude)); if (m) return m; }
+  const n = normName(s.name), tok = x => normName(x).split(' ').sort().join(' ');
+  return rows.find(r => normName(r.n) === n) || rows.find(r => tok(r.n) === tok(s.name)) || null;
+}
+/* Notas trimestrales de cada estudiante: del propio curso, de otro curso (otro trimestre) o de un boletín subido */
+function annualData(c, d) {
+  const key = courseKey(c), curT = parseInt(c.trimestre, 10) || 0;
+  const src = { 1: null, 2: null, 3: null };
+  for (const k of d.courses) {
+    const t = parseInt(k.trimestre, 10) || 0;
+    if (t >= 1 && t <= 3 && !src[t] && (k === c || courseKey(k) === key) && !isPristine(k)) src[t] = { live: k };
+  }
+  for (const b of (d.boletines || [])) if (b.tri >= 1 && b.tri <= 3 && !src[b.tri] && courseKey(b) === key) src[b.tri] = { bol: b };
+  const rows = c.students.map(s => {
+    const t = {};
+    for (const T of [1, 2, 3]) {
+      const sc = src[T];
+      if (!sc) { t[T] = null; continue; }
+      if (sc.live) {
+        const st = sc.live === c ? s : sc.live.students.find(x => (x.rude && s.rude && x.rude === s.rude) || normName(x.name) === normName(s.name));
+        t[T] = st && !st.retirado ? calcResumen(sc.live, st.id).total : null;
+      } else { const m = findBoletinRow(sc.bol.rows, s); t[T] = m && !m.x ? m.t : null; }
+    }
+    const vals = [1, 2, 3].map(T => t[T]).filter(v => v !== null && v !== undefined);
+    const avg = vals.length ? Math.round(vals.reduce((p, q) => p + q, 0) / vals.length) : null;
+    const full = vals.length === 3;
+    return { s, t, avg, full, ok: full ? avg >= 51 : null };
+  });
+  return { rows, src, curT };
+}
+/* estudiantes de un boletín que no se encontraron en el curso */
+function unmatchedBoletin(c, b) { return b.rows.filter(r => !c.students.some(s => findBoletinRow([r], s))); }
+
+let sumMode = 'tri';
+function sumSwitch() {
+  return `<div class="seg"><button type="button" class="${sumMode === 'tri' ? 'on' : ''}" data-act="sum-tri">Trimestre</button><button type="button" class="${sumMode === 'anual' ? 'on' : ''}" data-act="sum-anual">Promedio anual</button></div>`;
+}
+function viewAnual(c) {
+  const A = annualData(c, db);
+  const rows = A.rows;
+  const ap = rows.filter(x => x.ok === true).length, rp = rows.filter(x => x.ok === false).length;
+  const mine = (db.boletines || []).filter(b => courseKey(b) === courseKey(c));
+  const chips = [1, 2, 3].map(T => {
+    const sc = A.src[T];
+    if (!sc) return `<span class="chip miss">${T}T: falta</span>`;
+    return sc.live ? `<span class="chip ok">${T}T: curso en la app</span>`
+      : `<span class="chip ok">${T}T: boletín (${sc.bol.rows.length}) <button type="button" class="x" data-act="del-bol:${sc.bol.id}" title="Quitar">✕</button></span>`;
+  }).join('');
+  let h = `<div class="toolbar">${sumSwitch()}<span class="stat"><b class="ok-t">Aprobados: ${ap}</b> · <b class="no-t">Reprobados: ${rp}</b></span><span class="grow"></span><button class="btn sec" data-act="upload-bol">Subir boletines (.xlsx)</button></div>
+    <div class="chips">${chips}<span class="hint">Promedio anual = promedio de los 3 trimestres · Aprobado desde 51</span></div>`;
+  if (mine.length === 0 && !rows.some(x => x.t[1] !== null || x.t[2] !== null)) h += `<div class="stat hint" style="padding:6px 12px">Sube los boletines del 1er y 2do trimestre (.xlsx) para calcular el promedio anual. El trimestre actual se toma de este curso.</div>`;
+  h += `<div class="grid-wrap"><table class="grid sum-view"><thead><tr><th class="c-n corner">N°</th><th class="c-name corner">APELLIDOS Y NOMBRES</th>
+    <th class="sumh b-ser">1er<br>TRIM.</th><th class="sumh b-saber">2do<br>TRIM.</th><th class="sumh b-hacer">3er<br>TRIM.</th><th class="sumh tot">PROMEDIO<br>ANUAL</th><th class="sumh sit">SITUACIÓN<br>ANUAL</th></tr></thead><tbody>`;
+  rows.forEach(({ s, t, avg, full, ok }, k) => {
+    const f = v => v === null || v === undefined ? '' : v, lowc = v => v !== null && v !== undefined && v < 51 ? ' low' : '';
+    h += `<tr class="${s.retirado ? 'retirado' : ''}">${rowHead(c, s, k)}`;
+    if (s.retirado) h += `<td colspan="5" class="rt">RETIRADO</td>`;
+    else h += `<td class="${lowc(t[1])}">${f(t[1])}</td><td class="${lowc(t[2])}">${f(t[2])}</td><td class="${lowc(t[3])}">${f(t[3])}</td>
+      <td class="tot${lowc(avg)}">${f(avg)}${avg !== null && !full ? '<small>*</small>' : ''}</td>
+      <td class="sit ${ok === null ? '' : ok ? 'ok' : 'no'}">${ok === null ? (avg === null ? '' : 'INCOMPLETO') : ok ? 'APROBADO' : 'REPROBADO'}</td>`;
+    h += `</tr>`;
+  });
+  return h + `</tbody></table></div>`;
+}
+async function importBoletines(files) {
+  const c = C(); let msg = [];
+  db.boletines = db.boletines || [];
+  for (const file of files) {
+    try {
+      const b = await Importer.parseBoletin(await file.arrayBuffer());
+      if (b.tri < 1 || b.tri > 3) throw new Error('trimestre no válido');
+      b.id = uid(); b.file = file.name;
+      db.boletines = db.boletines.filter(x => !(x.tri === b.tri && courseKey(x) === courseKey(b)));
+      db.boletines.push(b);
+      const same = courseKey(b) === courseKey(c), un = same ? unmatchedBoletin(c, b).length : 0;
+      msg.push(`${b.tri}T: ${b.rows.length} estudiantes` + (!same ? ' (de otro curso: ' + [b.grado + b.paralelo, b.nivel].join(' ') + ')' : un ? ` · ${un} sin coincidir` : ''));
+    } catch (e) { msg.push(`${file.name}: ${e.message || e}`); }
+  }
+  save(null); render(); toast(msg.join(' · '));
+}
 function viewResumen() {
   const c = C(); sortItems(c);
   if (!c.students.length) return noStudents();
+  if (sumMode === 'anual') return viewAnual(c);
   const rows = c.students.map(s => ({ s, r: s.retirado ? null : calcResumen(c, s.id) }));
   const ap = rows.filter(x => x.r && x.r.ok === true).length, rp = rows.filter(x => x.r && x.r.ok === false).length;
-  let h = `<div class="toolbar"><span class="stat"><b class="ok-t">Aprobados: ${ap}</b> · <b class="no-t">Reprobados: ${rp}</b></span><span class="grow stat hint">Aprobado desde 51 puntos</span><button class="btn sec" data-act="export-boletin">Generar boletín (.xlsx)</button></div>`;
+  let h = `<div class="toolbar">${sumSwitch()}<span class="stat"><b class="ok-t">Aprobados: ${ap}</b> · <b class="no-t">Reprobados: ${rp}</b></span><span class="grow stat hint">Aprobado desde 51</span><button class="btn sec" data-act="export-boletin">Generar boletín (.xlsx)</button></div>`;
   h += `<div class="grid-wrap"><table class="grid sum-view"><thead><tr><th class="c-n corner">N°</th><th class="c-name corner">APELLIDOS Y NOMBRES</th>
     <th class="sumh b-ser">SER<br><small>10</small></th><th class="sumh b-saber">SABER<br><small>45</small></th><th class="sumh b-hacer">HACER<br><small>40</small></th>
     <th class="sumh b-auto">AUTO<br><small>5</small></th><th class="sumh b-extra">EXTRA</th><th class="sumh tot">PROMEDIO<br>FINAL</th><th class="sumh sit">SITUACIÓN<br>TRIMESTRAL</th></tr></thead><tbody>`;
@@ -1619,6 +1707,9 @@ function bulkGrade(from, to) {
   save(c); render(); toast(`${cells.length} notas cambiadas de ${from} a ${to}`);
 }
 function runAct(a) {
+  if (a === 'sum-tri' || a === 'sum-anual') { sumMode = a === 'sum-anual' ? 'anual' : 'tri'; render(); return; }
+  if (a === 'upload-bol') { $('#fileBol').click(); return; }
+  if (a.startsWith('del-bol:')) { const id = a.slice(8); if (confirm('¿Quitar este boletín?')) { db.boletines = (db.boletines || []).filter(b => b.id !== id); save(null); render(); } return; }
   if (a === 'g-1-20') bulkGrade(1, 20);
   else if (a === 'g-20-1') bulkGrade(20, 1);
   else if (a === 'toggle-extra') { const c = C(); c.hideExtra = !c.hideExtra; save(c); render(); }
@@ -1643,6 +1734,7 @@ function init() {
   $('#btnMenu').onclick = e => { e.stopPropagation(); const b = document.querySelector('#menu [data-act="consulta-resumen"]'); if (b) b.textContent = db.pubResumen === false ? 'Consulta: mostrar Resumen' : 'Consulta: ocultar Resumen'; $('#menu').classList.toggle('hidden'); };
   document.addEventListener('click', e => { if (!e.target.closest('#menu')) $('#menu').classList.add('hidden'); });
   $('#menu').addEventListener('click', e => { const b = e.target.closest('button'); if (b) onMenu(b.dataset.act); });
+  $('#fileBol').onchange = e => { if (e.target.files.length) importBoletines([...e.target.files]); e.target.value = ''; };
   $('#fileXlsx').onchange = e => { if (e.target.files[0]) startImportXlsx(e.target.files[0]); e.target.value = ''; };
   $('#fileJson').onchange = e => { if (e.target.files[0]) doImportJson(e.target.files[0]); e.target.value = ''; };
 
@@ -1703,4 +1795,4 @@ function init() {
 }
 
 if (typeof document !== 'undefined' && document.getElementById) init();
-if (typeof module !== 'undefined') module.exports = { attPct, dimScore, calcResumen, sortItems, itemDim, DIMS, isHid, buildPublic, planCodes, sortedCourses, courseCmp, splitName, sheetName, itemLabel, parsePaste, planPaste, detectNameCol, looksLikeHeader, attMark, normName, courseShort, buildXlsx, newCourse, attStats, average, dateLabel, normalizeDB, mergeRemote, pendingWrites, isPristine };
+if (typeof module !== 'undefined') module.exports = { attPct, dimScore, calcResumen, sortItems, itemDim, DIMS, isHid, buildPublic, planCodes, sortedCourses, courseCmp, splitName, sheetName, itemLabel, parsePaste, planPaste, detectNameCol, looksLikeHeader, attMark, normName, courseShort, buildXlsx, newCourse, attStats, average, dateLabel, normalizeDB, annualData, courseKey, findBoletinRow, mergeRemote, pendingWrites, isPristine };

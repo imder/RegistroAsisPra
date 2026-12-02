@@ -71,3 +71,9 @@ Al abrirlo en Excel se recalculan las fórmulas y los gráficos.
 - Las actividades con 20 puntos (excepto las de tipo Evaluación) se muestran como **Falta** y cuentan como faltantes.
 - La consulta muestra el **Resumen** (Ser, Saber, Hacer, Auto y Promedio final; sin la nota Extra).
 - Menú ⋮ → **Consulta: ocultar/mostrar Resumen** activa o desactiva ese bloque. Con la consulta por internet hay que volver a publicar; en red local con carpeta vinculada se actualiza sola.
+
+## Promedio anual
+Pestaña **Resumen → Promedio anual**. Con **Subir boletines (.xlsx)** cargas los boletines del 1er y 2do trimestre
+(se pueden elegir varios a la vez). El trimestre actual se toma del propio curso (o de otro curso de la app del mismo grado, paralelo, nivel, área y gestión).
+Promedio anual = promedio de los 3 trimestres (redondeado); **Aprobado desde 51**. Si falta algún trimestre se muestra "INCOMPLETO".
+Los estudiantes se buscan por RUDE o por nombre. Los boletines se guardan en este dispositivo y se incluyen en la copia de seguridad (.json); con ✕ se quitan.

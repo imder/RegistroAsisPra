@@ -354,6 +354,31 @@ const Importer = (() => {
     const sheets = await readWorkbook(buf);
     return sheets.map(s => parseDimSheet(s, ctx) || parseSheet(s, ctx)).filter(Boolean);
   }
-  return { parseWorkbook, readWorkbook, parseSheet, parseDimSheet, dateFromHeader };
+
+  /* ---------- boletín trimestral (.xlsx generado por la app o con el mismo formato) ---------- */
+  async function parseBoletin(buf) {
+    const sheets = await readWorkbook(buf);
+    const str = v => (v === undefined || v === null ? '' : String(v)).trim();
+    for (const sh of sheets) {
+      const g = (r, c) => (sh.cells[r] || {})[c];
+      const tri = /(\d)/.exec(str(g(1, 2)));
+      if (!tri || !/trimestre/i.test(str(g(1, 2)))) continue;
+      const cm = /^(\d+)\s*[°º]?\s*([A-Za-z])?\s*(primaria|secundaria)/i.exec(str(g(6, 4)));
+      const rows = [];
+      for (let r = 10; r <= 49; r++) {
+        const name = str(g(r, 4));
+        if (!name || name === '0') continue;
+        const t = Number(g(r, 11));
+        rows.push({ n: name, r: str(g(r, 3)), t: isFinite(t) ? t : 0, x: /retirad/i.test(str(g(r, 14))) ? 1 : 0 });
+      }
+      const nv = cm ? cm[3].toLowerCase() : '';
+      return {
+        tri: +tri[1], anio: Number(g(8, 2)) || str(g(8, 2)), area: str(g(5, 4)), unidad: str(g(3, 2)), sheet: sh.name,
+        grado: cm ? cm[1] + '°' : '', paralelo: cm && cm[2] ? cm[2].toUpperCase() : '', nivel: nv ? nv[0].toUpperCase() + nv.slice(1) : '', rows,
+      };
+    }
+    throw new Error('No parece un boletín trimestral');
+  }
+  return { parseBoletin, parseWorkbook, readWorkbook, parseSheet, parseDimSheet, dateFromHeader };
 })();
 if (typeof module !== 'undefined') module.exports = Importer;

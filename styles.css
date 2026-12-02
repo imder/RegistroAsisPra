@@ -313,3 +313,14 @@ dialog.sheet #dlgForm{gap:6px;padding:8px max(12px,env(safe-area-inset-right)) c
 #hdrAct:empty{display:none}
 #hdrAct .actsel{min-width:0;font-size:15px;padding:9px 8px;background:#2e5a14;border-color:#2e5a14;max-width:130px}
 @media (max-height:500px){.top-row{width:54%}#hdrAct .actsel{max-width:96px;font-size:13px;padding:8px 4px}}
+
+/* promedio anual */
+.seg{display:inline-flex;border:1px solid var(--green);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:#fff;color:var(--green);padding:7px 12px;font-weight:700;font-size:13px;cursor:pointer}
+.seg button.on{background:var(--green);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:4px 12px 8px;font-size:12px}
+.chip{padding:3px 9px;border-radius:12px;font-weight:700}
+.chip.ok{background:#d8f5e6;color:#0d5c32}.chip.miss{background:#FFC7CE;color:#9C0006}
+.chip .x{border:0;background:none;color:inherit;cursor:pointer;font-size:12px;padding:0 0 0 4px}
+.sum-view td.low{color:#C00000;font-weight:700}.sum-view td.tot.low{background:#FFC7CE}
+.sum-view td small{font-size:11px;color:#777}
