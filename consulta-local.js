@@ -39,19 +39,28 @@ function sha256(str) {
 }
 async function hash(t) { return sha256(String(t).toUpperCase().replace(/\s+/g, '')); }
 
+function resumen(r) {
+  if (!r) return '';
+  const n = v => v === null || v === undefined || v === '' ? '–' : esc(v);
+  const cell = (t, v, cls) => `<div class="${cls || ''}"><small>${t}</small><b>${n(v)}</b></div>`;
+  return `<h3>Resumen</h3><div class="rsm">${cell('Ser<br>10', r.ser)}${cell('Saber<br>45', r.saber)}${cell('Hacer<br>40', r.hacer)}${cell('Auto<br>5', r.auto)}${cell('Promedio<br>final', r.total, r.total !== null && r.total !== '' && r.total < 51 ? 'low' : 'fin')}</div>`;
+}
 function show(d) {
+  /* sin nota, o con 20 puntos (excepto Evaluación), se considera pendiente */
+  const pend = a => a.v === '' || (a.t !== 'eva' && String(a.v).trim() === '20');
   const counted = d.acts.filter(a => a.c);
-  const done = counted.filter(a => a.v !== ''), miss = counted.filter(a => a.v === '');
+  const done = counted.filter(a => !pend(a)), miss = counted.filter(pend);
   const row = a => {
-    const falta = a.c && a.v === '';
+    const falta = a.c && pend(a);
     const cls = falta ? 'miss' : '';
     const txt = falta ? 'Falta' : a.v !== '' ? esc(a.v) : 'Sin nota';
-    return `<li class="${cls}"><span>${a.t === 'prac' ? '🖥️ ' : ''}${a.im ? `<button type="button" class="alink" data-im="${esc(a.im)}" data-n="${esc(a.n)}">${esc(a.n)}</button>` : esc(a.n)}</span><span class="v ${a.v !== '' ? 'ok' : 'nc'}">${txt}</span></li>`;
+    return `<li class="${cls}"><span>${a.t === 'prac' ? '🖥️ ' : ''}${a.im ? `<button type="button" class="alink" data-im="${esc(a.im)}" data-n="${esc(a.n)}">${esc(a.n)}</button>` : esc(a.n)}</span><span class="v ${a.v !== '' && !falta ? 'ok' : 'nc'}">${txt}</span></li>`;
   };
   $('res').innerHTML = `<div class="card">
     <h2>${esc(d.name)}</h2>
     <div class="sub">${esc(d.curso)}${d.area ? ' · ' + esc(d.area) : ''}${d.prof ? ' · ' + esc(d.prof) : ''}</div>
     <div class="sum"><div class="s-ok"><b>${done.length}</b>Realizadas</div><div class="s-no"><b>${miss.length}</b>Faltantes</div></div>
+    ${resumen(d.res)}
     <ul>${counted.map(row).join('')}</ul>
     <button type="button" id="upd" class="upd">⟳ Actualizar</button>
     <div class="foot" id="ts"></div>

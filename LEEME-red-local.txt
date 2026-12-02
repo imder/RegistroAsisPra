@@ -19,3 +19,15 @@ Si el celular no abre la pagina:
  - Si Windows pregunta por el Firewall, permite el acceso en redes privadas.
  - Si hay varias direcciones en la ventana, prueba con cada una.
  - Algunos Wi-Fi publicos aislan los equipos entre si ("aislamiento de cliente"): usa otro router o la zona Wi-Fi del celular.
+
+Si no abre desde el celular (pero si en la PC con http://localhost:8000/):
+ - El firewall bloquea: vuelve a ejecutar iniciar-consulta.bat (ahora abre el puerto en todos los tipos de red),
+   o en Windows: Configuracion > Red > Cambiar a perfil "Privada".
+ - Escribe la direccion completa con http:// (no https://) y el :8000 al final.
+ - Usa la direccion de tu Wi-Fi/Ethernet; ignora las de VirtualBox, VMware, WSL o VPN.
+ - Desactiva temporalmente el antivirus/firewall de terceros para probar.
+
+ACTUALIZACION AUTOMATICA (opcional, Chrome o Edge en la PC):
+En la app: menu > "Vincular carpeta de consulta (auto-actualizar)" y elige la carpeta donde descomprimiste el ZIP.
+Desde ahi, datos.json se actualiza solo cada vez que cambias notas (con la app abierta en esa PC).
+Al abrir la app otro dia, toca cualquier parte de la pantalla una vez para reactivar el permiso.

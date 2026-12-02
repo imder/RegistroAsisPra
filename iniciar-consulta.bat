@@ -6,8 +6,8 @@ if %errorlevel% neq 0 (
   powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
   exit /b
 )
-rem Abre el puerto 8000 en el firewall (solo redes privadas)
+rem Abre el puerto 8000 en el firewall (todos los tipos de red)
 netsh advfirewall firewall delete rule name="Consulta escolar" >nul 2>&1
-netsh advfirewall firewall add rule name="Consulta escolar" dir=in action=allow protocol=TCP localport=8000 profile=private,domain >nul
+netsh advfirewall firewall add rule name="Consulta escolar" dir=in action=allow protocol=TCP localport=8000 profile=any >nul
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0iniciar-consulta.ps1"
 pause

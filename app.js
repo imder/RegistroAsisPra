@@ -453,6 +453,7 @@ function load() {
 function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); }
   catch (e) { toast('No se pudo guardar: almacenamiento lleno'); }
+  try { LF.queue(); } catch (e) { /* aún no inicializado */ }
 }
 /* save(): guarda en el dispositivo y marca el curso actual como modificado (se sube a la nube).
    save(null): solo guarda (p. ej. cambiar de curso). save(curso): marca ese curso. */
@@ -1292,13 +1293,15 @@ async function codeHash(t) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normCode(t)));
   return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
 }
-function buildPublic(c, s, imgIds) {
+function buildPublic(c, s, imgIds, withRes) {
   const acts = notasOrder(c).map(it => {
     const v = c.grades[s.id] && c.grades[s.id][it.id];
     return { n: it.name, t: it.tipo, v: v === undefined ? '' : String(v), c: true, im: (imgIds && imgIds[it.id]) || '' };
   });
   const missing = acts.filter(a => a.c && a.v === '').length;
-  return { name: s.name, curso: courseShort(c), tri: c.trimestre || '', area: c.area || '', prof: c.prof || '', anio: c.anio || '', acts, missing };
+  const out = { name: s.name, curso: courseShort(c), tri: c.trimestre || '', area: c.area || '', prof: c.prof || '', anio: c.anio || '', acts, missing };
+  if (withRes) { const q = calcResumen(c, s.id); out.res = { ser: q.ser, saber: q.saber, hacer: q.hacer, auto: q.auto, total: q.total }; }   // sin la nota Extra
+  return out;
 }
 async function publishConsulta() {
   if (!Sync.tr || !Sync.user) { toast('Primero inicia sesión con Google (☁)'); return; }
@@ -1313,7 +1316,7 @@ async function publishConsulta() {
     if (s.retirado) continue;
     const codes = [s.rude, s.ci].filter(x => x && String(x).trim());
     if (!codes.length) { sinCodigo++; continue; }
-    const data = JSON.stringify(buildPublic(c, s, byCourse[c.id]));
+    const data = JSON.stringify(buildPublic(c, s, byCourse[c.id], db.pubResumen !== false));
     for (const code of codes) docs[await codeHash(code)] = data;
   }
   const stale = (db.pubIds || []).filter(id => !(id in docs));
@@ -1327,7 +1330,7 @@ async function publishConsulta() {
 }
 
 /* Consulta para red local (sin internet): paquete .zip con la página, los datos y el servidor para Windows */
-async function exportConsultaLocal() {
+async function buildConsultaLocalData() {
   const docs = {}, imgs = {};
   let sinCodigo = 0;
   for (const c of sortedCourses(db.courses)) {
@@ -1337,10 +1340,14 @@ async function exportConsultaLocal() {
       if (s.retirado) continue;
       const codes = [s.rude, s.ci].filter(x => x && String(x).trim());
       if (!codes.length) { sinCodigo++; continue; }
-      const data = JSON.stringify(buildPublic(c, s, ids));
+      const data = JSON.stringify(buildPublic(c, s, ids, db.pubResumen !== false));
       for (const code of codes) docs[await codeHash(code)] = data;
     }
   }
+  return { docs, imgs, sinCodigo, json: JSON.stringify({ docs, imgs }) };
+}
+async function exportConsultaLocal() {
+  const { docs, sinCodigo } = await buildConsultaLocalData();
   const names = ['consulta-local.html', 'consulta-local.js', 'iniciar-consulta.bat', 'iniciar-consulta.ps1', 'LEEME-red-local.txt'];
   try {
     const files = [];
@@ -1349,10 +1356,58 @@ async function exportConsultaLocal() {
       if (!r.ok) throw new Error(n);
       files.push({ name: n, data: new Uint8Array(await r.arrayBuffer()) });
     }
-    files.push({ name: 'datos.json', data: JSON.stringify({ docs, imgs, generado: new Date().toISOString() }) });
+    files.push({ name: 'datos.json', data: (await buildConsultaLocalData()).json });
     download(makeZip(files, 'application/zip'), `consulta-red-local-${todayISO()}.zip`);
     toast(`Paquete listo: ${Object.keys(docs).length} códigos` + (sinCodigo ? ` · ${sinCodigo} estudiantes sin código` : ''));
   } catch (e) { toast('No se pudo preparar el paquete: ' + (e && e.message || e)); }
+}
+
+/* ---- Carpeta de consulta vinculada: datos.json se actualiza solo al cambiar notas (Chrome/Edge en PC) ---- */
+const LF = {
+  db() { return new Promise((ok, no) => { const r = indexedDB.open('registro-consulta', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
+  async get() { try { const d = await this.db(); return await new Promise(ok => { const q = d.transaction('h').objectStore('h').get('dir'); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); } catch (e) { return null; } },
+  async set(h) { const d = await this.db(); return new Promise(ok => { const t = d.transaction('h', 'readwrite'); h ? t.objectStore('h').put(h, 'dir') : t.objectStore('h').delete('dir'); t.oncomplete = ok; }); },
+  last: '', timer: 0, handle: null,
+  async write(force) {
+    const h = this.handle || (this.handle = await this.get());
+    if (!h) return false;
+    if ((await h.queryPermission({ mode: 'readwrite' })) !== 'granted') return false;
+    const { json } = await buildConsultaLocalData();
+    if (!force && json === this.last) return true;
+    const w = await (await h.getFileHandle('datos.json', { create: true })).createWritable();
+    await w.write(json); await w.close();
+    this.last = json; return true;
+  },
+  queue() { if (!this.handle) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.write().catch(e => console.log('WERR', e.message)), 2500); },
+  async init() {
+    if (!window.showDirectoryPicker) return;
+    this.handle = await this.get();
+    if (!this.handle) return;
+    if ((await this.handle.queryPermission({ mode: 'readwrite' })) === 'granted') this.write().catch(e => console.log('WERR', e.message));
+    else document.addEventListener('click', async function once() {   // el navegador exige un toque para reactivar el permiso
+      document.removeEventListener('click', once);
+      try { if ((await LF.handle.requestPermission({ mode: 'readwrite' })) === 'granted') { await LF.write(true); toast('Consulta local: carpeta reactivada'); } } catch (e) {}
+    });
+  },
+};
+async function linkConsultaFolder() {
+  if (!window.showDirectoryPicker) { toast('Esta función requiere Chrome o Edge en la computadora'); return; }
+  try {
+    if (LF.handle && confirm('Ya hay una carpeta vinculada.\nAceptar: elegir otra carpeta.\nCancelar: dejar de actualizar automáticamente.')) { /* elegir otra */ }
+    else if (LF.handle) { await LF.set(null); LF.handle = null; toast('Carpeta desvinculada'); return; }
+    const h = await showDirectoryPicker({ mode: 'readwrite', id: 'consulta-local' });
+    await LF.set(h); LF.handle = h; LF.last = '';
+    await LF.write(true);
+    toast('Carpeta vinculada: datos.json se actualizará solo');
+  } catch (e) { if (e && e.name !== 'AbortError') toast('No se pudo vincular: ' + (e.message || e)); }
+}
+
+function toggleConsultaResumen() {
+  db.pubResumen = db.pubResumen === false;   // alterna (por defecto está visible)
+  save(null);
+  toast(db.pubResumen ? 'Resumen VISIBLE en la consulta. Si usas internet, vuelve a publicar.' : 'Resumen OCULTO en la consulta. Si usas internet, vuelve a publicar.');
+  const b = document.querySelector('#menu [data-act="consulta-resumen"]');
+  if (b) b.textContent = (db.pubResumen === false ? 'Consulta: mostrar Resumen' : 'Consulta: ocultar Resumen');
 }
 
 function pasteDialog() {
@@ -1536,6 +1591,8 @@ function onMenu(act) {
   else if (act === 'export-json') doExportJson();
   else if (act === 'publish-consulta') publishConsulta();
   else if (act === 'consulta-local') exportConsultaLocal();
+  else if (act === 'consulta-carpeta') linkConsultaFolder();
+  else if (act === 'consulta-resumen') toggleConsultaResumen();
   else if (act === 'import-json') $('#fileJson').click();
   else if (act === 'import-xlsx') $('#fileXlsx').click();
   else if (act === 'curso-borrar') {
@@ -1583,7 +1640,7 @@ function init() {
   $("#courseSel").onclick = courseSelectDialog;
   $('#btnSync').onclick = () => Sync.dialog();
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
-  $('#btnMenu').onclick = e => { e.stopPropagation(); $('#menu').classList.toggle('hidden'); };
+  $('#btnMenu').onclick = e => { e.stopPropagation(); const b = document.querySelector('#menu [data-act="consulta-resumen"]'); if (b) b.textContent = db.pubResumen === false ? 'Consulta: mostrar Resumen' : 'Consulta: ocultar Resumen'; $('#menu').classList.toggle('hidden'); };
   document.addEventListener('click', e => { if (!e.target.closest('#menu')) $('#menu').classList.add('hidden'); });
   $('#menu').addEventListener('click', e => { const b = e.target.closest('button'); if (b) onMenu(b.dataset.act); });
   $('#fileXlsx').onchange = e => { if (e.target.files[0]) startImportXlsx(e.target.files[0]); e.target.value = ''; };
@@ -1638,6 +1695,7 @@ function init() {
 
   render();
   Sync.init();
+  LF.init().catch(() => {});
   if (!db.settings && db.courses.every(isPristine)) setTimeout(() => generalDialog(true), 400);   // primera vez: pide los datos generales
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
