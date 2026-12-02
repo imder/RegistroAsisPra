@@ -1,0 +1,21 @@
+CONSULTA EN RED LOCAL (SIN INTERNET) - Windows 10
+==================================================
+
+1. Descomprime TODO este .zip en una carpeta de la computadora (por ejemplo C:\consulta).
+2. Conecta la computadora y los celulares a la MISMA red:
+   - un router/Wi-Fi del colegio (no necesita internet), o
+   - la "zona Wi-Fi" de tu celular.
+3. Doble clic en  iniciar-consulta.bat  y acepta el permiso de administrador.
+   Se abre una ventana negra que muestra la direccion, por ejemplo:
+       http://192.168.1.20:8000/
+4. Los estudiantes abren esa direccion en el navegador de su celular y escriben su RUDE o C.I.
+5. Deja la ventana abierta mientras dure la consulta. Para terminar, cierrala.
+
+Si cambias notas: en la app, menu > "Consulta en red local", descarga el .zip nuevo y
+reemplaza SOLO el archivo datos.json de la carpeta (no hace falta reiniciar).
+
+Si el celular no abre la pagina:
+ - Verifica que este en la misma red/Wi-Fi que la computadora.
+ - Si Windows pregunta por el Firewall, permite el acceso en redes privadas.
+ - Si hay varias direcciones en la ventana, prueba con cada una.
+ - Algunos Wi-Fi publicos aislan los equipos entre si ("aislamiento de cliente"): usa otro router o la zona Wi-Fi del celular.

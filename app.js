@@ -1326,6 +1326,35 @@ async function publishConsulta() {
   } catch (e) { toast('No se pudo publicar: ' + (e && e.message || e)); }
 }
 
+/* Consulta para red local (sin internet): paquete .zip con la página, los datos y el servidor para Windows */
+async function exportConsultaLocal() {
+  const docs = {}, imgs = {};
+  let sinCodigo = 0;
+  for (const c of sortedCourses(db.courses)) {
+    const ids = {};
+    for (const it of c.items) if (it.img) { const id = c.id + '_' + it.id; ids[it.id] = id; imgs[id] = it.img; }
+    for (const s of c.students) {
+      if (s.retirado) continue;
+      const codes = [s.rude, s.ci].filter(x => x && String(x).trim());
+      if (!codes.length) { sinCodigo++; continue; }
+      const data = JSON.stringify(buildPublic(c, s, ids));
+      for (const code of codes) docs[await codeHash(code)] = data;
+    }
+  }
+  const names = ['consulta-local.html', 'consulta-local.js', 'iniciar-consulta.bat', 'iniciar-consulta.ps1', 'LEEME-red-local.txt'];
+  try {
+    const files = [];
+    for (const n of names) {
+      const r = await fetch(n, { cache: 'no-cache' });
+      if (!r.ok) throw new Error(n);
+      files.push({ name: n, data: new Uint8Array(await r.arrayBuffer()) });
+    }
+    files.push({ name: 'datos.json', data: JSON.stringify({ docs, imgs, generado: new Date().toISOString() }) });
+    download(makeZip(files, 'application/zip'), `consulta-red-local-${todayISO()}.zip`);
+    toast(`Paquete listo: ${Object.keys(docs).length} códigos` + (sinCodigo ? ` · ${sinCodigo} estudiantes sin código` : ''));
+  } catch (e) { toast('No se pudo preparar el paquete: ' + (e && e.message || e)); }
+}
+
 function pasteDialog() {
   openDlg(`<h3>Pegar lista de estudiantes</h3>
     <div class="stat">Un estudiante por línea. Si pegas desde Excel con números de lista (1, 2, 3…), se ignoran automáticamente.</div>
@@ -1506,6 +1535,7 @@ function onMenu(act) {
   else if (act === 'export-boletin') doExportBoletin();
   else if (act === 'export-json') doExportJson();
   else if (act === 'publish-consulta') publishConsulta();
+  else if (act === 'consulta-local') exportConsultaLocal();
   else if (act === 'import-json') $('#fileJson').click();
   else if (act === 'import-xlsx') $('#fileXlsx').click();
   else if (act === 'curso-borrar') {
