@@ -1,4 +1,4 @@
-const CACHE = 'registro-escolar-v45';
+const CACHE = 'registro-escolar-v46';
 const ASSETS = ['./', './index.html', './consulta.html', './consulta.js', './consulta-local.html', './consulta-local.js', './iniciar-consulta.bat', './iniciar-consulta.ps1', './LEEME-red-local.txt', './styles.css', './app.js', './importer.js', './boletin.js', './boletin-tpl.js', './sync.js', './firebase-config.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {

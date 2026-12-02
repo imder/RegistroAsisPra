@@ -39,6 +39,16 @@ function normalizeDB(d) {
   d.advance = false;   // al calificar, se queda en el estudiante (no baja al siguiente)
   d.settings = d.settings && typeof d.settings === 'object' ? d.settings : null;
   d.tombstones = Array.isArray(d.tombstones) ? d.tombstones : [];
+  /* boletines subidos en versiones anteriores (guardados fuera del curso) → pasan al curso para sincronizarse */
+  if (Array.isArray(d.boletines) && d.boletines.length) {
+    d.boletines = d.boletines.filter(b => {
+      const k = d.courses.find(c => courseKey(c) === courseKey(b) && (parseInt(c.trimestre, 10) || 0) === 3) || d.courses.find(c => courseKey(c) === courseKey(b));
+      if (!k) return true;
+      k.bol = Array.isArray(k.bol) ? k.bol : [];
+      if (!k.bol.some(x => x.tri === b.tri)) { k.bol.push(b); k.updatedAt = Date.now(); }
+      return false;
+    });
+  }
   return d;
 }
 /* ---------- pegar desde Excel (lógica pura) ---------- */
@@ -839,6 +849,7 @@ function annualData(c, d) {
     const t = parseInt(k.trimestre, 10) || 0;
     if (t >= 1 && t <= 3 && !src[t] && (k === c || courseKey(k) === key) && !isPristine(k)) src[t] = { live: k };
   }
+  for (const b of (c.bol || [])) if (b.tri >= 1 && b.tri <= 3 && !src[b.tri]) src[b.tri] = { bol: b };
   for (const b of (d.boletines || [])) if (b.tri >= 1 && b.tri <= 3 && !src[b.tri] && courseKey(b) === key) src[b.tri] = { bol: b };
   const rows = c.students.map(s => {
     const t = {};
@@ -868,7 +879,7 @@ function viewAnual(c) {
   const A = annualData(c, db);
   const rows = A.rows;
   const ap = rows.filter(x => x.ok === true).length, rp = rows.filter(x => x.ok === false).length;
-  const mine = (db.boletines || []).filter(b => courseKey(b) === courseKey(c));
+  const mine = (c.bol || []).concat((db.boletines || []).filter(b => courseKey(b) === courseKey(c)));
   const chips = [1, 2, 3].map(T => {
     const sc = A.src[T];
     if (!sc) return `<span class="chip miss">${T}T: falta</span>`;
@@ -893,19 +904,20 @@ function viewAnual(c) {
 }
 async function importBoletines(files) {
   const c = C(); let msg = [];
-  db.boletines = db.boletines || [];
+  c.bol = c.bol || [];
   for (const file of files) {
     try {
       const b = await Importer.parseBoletin(await file.arrayBuffer());
       if (b.tri < 1 || b.tri > 3) throw new Error('trimestre no válido');
       b.id = uid(); b.file = file.name;
-      db.boletines = db.boletines.filter(x => !(x.tri === b.tri && courseKey(x) === courseKey(b)));
-      db.boletines.push(b);
+      c.bol = c.bol.filter(x => x.tri !== b.tri);
+      c.bol.push(b);
+      db.boletines = (db.boletines || []).filter(x => !(x.tri === b.tri && courseKey(x) === courseKey(b)));
       const same = courseKey(b) === courseKey(c), un = same ? unmatchedBoletin(c, b).length : 0;
       msg.push(`${b.tri}T: ${b.rows.length} estudiantes` + (!same ? ' (de otro curso: ' + [b.grado + b.paralelo, b.nivel].join(' ') + ')' : un ? ` · ${un} sin coincidir` : ''));
     } catch (e) { msg.push(`${file.name}: ${e.message || e}`); }
   }
-  save(null); render(); toast(msg.join(' · '));
+  save(c); render(); toast(msg.join(' · '));
 }
 function viewResumen() {
   const c = C(); sortItems(c);
@@ -1709,7 +1721,7 @@ function bulkGrade(from, to) {
 function runAct(a) {
   if (a === 'sum-tri' || a === 'sum-anual') { sumMode = a === 'sum-anual' ? 'anual' : 'tri'; render(); return; }
   if (a === 'upload-bol') { $('#fileBol').click(); return; }
-  if (a.startsWith('del-bol:')) { const id = a.slice(8); if (confirm('¿Quitar este boletín?')) { db.boletines = (db.boletines || []).filter(b => b.id !== id); save(null); render(); } return; }
+  if (a.startsWith('del-bol:')) { const id = a.slice(8); if (confirm('¿Quitar este boletín?')) { const c = C(); c.bol = (c.bol || []).filter(b => b.id !== id); db.boletines = (db.boletines || []).filter(b => b.id !== id); save(c); render(); } return; }
   if (a === 'g-1-20') bulkGrade(1, 20);
   else if (a === 'g-20-1') bulkGrade(20, 1);
   else if (a === 'toggle-extra') { const c = C(); c.hideExtra = !c.hideExtra; save(c); render(); }
