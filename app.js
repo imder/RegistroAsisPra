@@ -919,6 +919,10 @@ async function importBoletines(files) {
   }
   save(c); render(); toast(msg.join(' · '));
 }
+function annualOf(c, s) {   // fila del promedio anual del estudiante, o null si el Resumen está oculto en la consulta
+  if (db.pubResumen === false) return null;
+  return annualData(c, db).rows.find(r => r.s.id === s.id) || null;
+}
 function viewResumen() {
   const c = C(); sortItems(c);
   if (!c.students.length) return noStudents();
@@ -1400,7 +1404,7 @@ function buildPublic(c, s, imgIds, withRes) {
   });
   const missing = acts.filter(a => a.c && a.v === '').length;
   const out = { name: s.name, curso: courseShort(c), tri: c.trimestre || '', area: c.area || '', prof: c.prof || '', anio: c.anio || '', acts, missing };
-  if (withRes) { const q = calcResumen(c, s.id); out.res = { ser: q.ser, saber: q.saber, hacer: q.hacer, auto: q.auto, total: q.total }; }   // sin la nota Extra
+  if (withRes) out.res = { t: [1, 2, 3].map(T => (withRes.t[T] === undefined ? null : withRes.t[T])), avg: withRes.full ? withRes.avg : null, ok: withRes.ok };   // promedio anual (solo si están los 3 trimestres)
   return out;
 }
 async function publishConsulta() {
@@ -1416,7 +1420,7 @@ async function publishConsulta() {
     if (s.retirado) continue;
     const codes = [s.rude, s.ci].filter(x => x && String(x).trim());
     if (!codes.length) { sinCodigo++; continue; }
-    const data = JSON.stringify(buildPublic(c, s, byCourse[c.id], db.pubResumen !== false));
+    const data = JSON.stringify(buildPublic(c, s, byCourse[c.id], annualOf(c, s)));
     for (const code of codes) docs[await codeHash(code)] = data;
   }
   const stale = (db.pubIds || []).filter(id => !(id in docs));
@@ -1440,7 +1444,7 @@ async function buildConsultaLocalData() {
       if (s.retirado) continue;
       const codes = [s.rude, s.ci].filter(x => x && String(x).trim());
       if (!codes.length) { sinCodigo++; continue; }
-      const data = JSON.stringify(buildPublic(c, s, ids, db.pubResumen !== false));
+      const data = JSON.stringify(buildPublic(c, s, ids, annualOf(c, s)));
       for (const code of codes) docs[await codeHash(code)] = data;
     }
   }

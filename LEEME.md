@@ -69,7 +69,7 @@ Al abrirlo en Excel se recalculan las fórmulas y los gráficos.
 
 ## Página de consulta: Resumen y notas de 20 puntos
 - Las actividades con 1 o 20 puntos (excepto las de tipo Evaluación) se muestran como **Falta** y cuentan como faltantes.
-- La consulta muestra el **Resumen** (Ser, Saber, Hacer, Auto y Promedio final; sin la nota Extra).
+- La consulta muestra el **Promedio anual** (1er, 2do y 3er trimestre, promedio y situación anual; el promedio solo aparece con los 3 trimestres).
 - Menú ⋮ → **Consulta: ocultar/mostrar Resumen** activa o desactiva ese bloque. Con la consulta por internet hay que volver a publicar; en red local con carpeta vinculada se actualiza sola.
 
 ## Promedio anual

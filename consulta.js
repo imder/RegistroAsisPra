@@ -14,10 +14,13 @@ async function hash(t) {
 }
 
 function resumen(r) {
-  if (!r) return '';
+  if (!r || !r.t) return '';
   const n = v => v === null || v === undefined || v === '' ? '–' : esc(v);
+  const low = v => v !== null && v !== undefined && v < 51 ? 'low' : '';
   const cell = (t, v, cls) => `<div class="${cls || ''}"><small>${t}</small><b>${n(v)}</b></div>`;
-  return `<h3>Resumen</h3><div class="rsm">${cell('Ser<br>10', r.ser)}${cell('Saber<br>45', r.saber)}${cell('Hacer<br>40', r.hacer)}${cell('Auto<br>5', r.auto)}${cell('Promedio<br>final', r.total, r.total !== null && r.total !== '' && r.total < 51 ? 'low' : 'fin')}</div>`;
+  const sit = r.ok === true ? 'APROBADO' : r.ok === false ? 'REPROBADO' : 'INCOMPLETO';
+  return `<h3>Promedio anual</h3><div class="rsm">${cell('1er<br>trim.', r.t[0], low(r.t[0]))}${cell('2do<br>trim.', r.t[1], low(r.t[1]))}${cell('3er<br>trim.', r.t[2], low(r.t[2]))}${cell('Promedio<br>anual', r.avg, r.avg === null ? '' : r.avg < 51 ? 'low' : 'fin')}</div>
+    <div class="sitan ${r.ok === true ? 'ok' : r.ok === false ? 'no' : ''}">Situación anual: <b>${sit}</b></div>`;
 }
 function show(d) {
   /* sin nota, o con 1 o 20 puntos (excepto Evaluación), se considera pendiente */
