@@ -79,5 +79,5 @@ Promedio anual = promedio de los 3 trimestres (redondeado); **Aprobado desde 51*
 Los estudiantes se buscan por RUDE o por nombre. Los boletines se guardan en este dispositivo y se incluyen en la copia de seguridad (.json); con ✕ se quitan.
 
 ## Orden de columnas en Notas
-Acciones → **Orden por dimensiones** agrupa las columnas en Ser, Saber, Hacer, Autoevaluación y Extra (con franjas SER 10 / SABER 45 / HACER 40).
-La misma acción (**Orden por tipo de actividad**) vuelve al orden anterior: Investigación, Práctica, Evaluación, Extra, Autoevaluación y Promedio final.
+Acciones → **Orden por numeración** ordena las actividades por el número de su nombre (de menor a mayor; las que no tienen número quedan al final).
+La misma acción (**Orden por tipo de actividad**) vuelve al orden anterior: Investigación, Práctica, Evaluación, Extra, Autoevaluación y Promedio final (ASISTENCIA % siempre al inicio).

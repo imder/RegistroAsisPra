@@ -188,14 +188,12 @@ function sortItems(c) { c.items.forEach(it => { it.dim = itemDim(it); }); }   //
 /* orden de las columnas en Notas: Investigaciones, Prácticas y Evaluaciones (respetando el orden dentro de cada tipo) */
 const TIPO_ORDER = { inv: 0, prac: 1, eva: 2 };
 const TIPO_NAME = { inv: 'Investigación', prac: 'Práctica', eva: 'Evaluación' };
-/* Orden de columnas en Notas: por tipo (Investigación, Práctica, Evaluación) o, con c.byDim, por dimensión (Ser, Saber, Hacer) */
+/* Orden de columnas en Notas: por tipo (Investigación, Práctica, Evaluación) o, con c.byNum, por la numeración del nombre (de menor a mayor) */
+const itemNum = it => { const m = /\d+/.exec(it.name || ''); return m ? parseInt(m[0], 10) : Infinity; };
 const notasOrder = c => c.items.map((x, i) => [x, i]).sort((a, b) =>
-  (c.byDim ? (DIM_ORDER[itemDim(a[0])] ?? 9) - (DIM_ORDER[itemDim(b[0])] ?? 9) : 0) ||
+  (c.byNum ? (itemNum(a[0]) === itemNum(b[0]) ? 0 : itemNum(a[0]) < itemNum(b[0]) ? -1 : 1) : 0) ||
   (TIPO_ORDER[a[0].tipo] ?? 1) - (TIPO_ORDER[b[0].tipo] ?? 1) || a[1] - b[1]).map(x => x[0]);
-const dirCols = c => {   // por defecto: Extra y luego Autoevaluación; por dimensiones: Autoevaluación y luego Extra
-  const ex = DIRECT.filter(d => d.band === 'extra' && !c.hideExtra), au = DIRECT.filter(d => d.band === 'auto');
-  return c.byDim ? [...au, ...ex] : [...ex, ...au];
-};
+const dirCols = c => [...DIRECT.filter(d => d.band === 'extra' && !c.hideExtra), ...DIRECT.filter(d => d.band === 'auto')];   // Extra, luego Autoevaluación
 const colById = (c, id) => c.items.find(x => x.id === id) || DIRECT.find(x => x.id === id);
 const numG = (c, sid, id) => { const v = c.grades[sid] && c.grades[sid][id]; return isNumeric(v) ? Number(v) : null; };
 const r0 = x => Math.round(+x.toFixed(9));
@@ -794,12 +792,12 @@ function viewAsistencia() {
 function viewPracticas() {
   const c = C(); sortItems(c);
   const resN = c.students.filter(s => !s.retirado).map(s => calcResumen(c, s.id)), apN = resN.filter(r => r.ok === true).length, rpN = resN.filter(r => r.ok === false).length;
-  let h = `<div class="toolbar">${actMenu([['add-item', '+ Actividad'], ['paste-prac', 'Pegar de Excel'], ['reorder-items', 'Ordenar'], ['toggle-order', c.byDim ? 'Orden por tipo de actividad' : 'Orden por dimensiones'], ['toggle-extra', c.hideExtra ? 'Mostrar Extra' : 'Ocultar Extra'], ['g-1-20', 'Cambiar notas 1 → 20'], ['g-20-1', 'Cambiar notas 20 → 1'], (c.hid || []).some(id => c.items.some(x => x.id === id)) ? ['show-hidden', `Actividades ocultas (${c.items.filter(x => isHid(c, x.id)).length})…`] : null, undoOpt('prac')])}
+  let h = `<div class="toolbar">${actMenu([['add-item', '+ Actividad'], ['paste-prac', 'Pegar de Excel'], ['reorder-items', 'Ordenar'], ['toggle-order', c.byNum ? 'Orden por tipo de actividad' : 'Orden por numeración'], ['toggle-extra', c.hideExtra ? 'Mostrar Extra' : 'Ocultar Extra'], ['g-1-20', 'Cambiar notas 1 → 20'], ['g-20-1', 'Cambiar notas 20 → 1'], (c.hid || []).some(id => c.items.some(x => x.id === id)) ? ['show-hidden', `Actividades ocultas (${c.items.filter(x => isHid(c, x.id)).length})…`] : null, undoOpt('prac')])}
     <span class="grow stat hint">${c.items.length} actividades · <b class="ok-t">Aprobados: ${apN}</b> · <b class="no-t">Reprobados: ${rpN}</b></span></div>`;
   if (!c.students.length) return h + noStudents();
-  const BAND = { saber: 'SABER 45', hacer: 'HACER 40', ser: 'SER 10', inv: 'INVESTIGACIÓN', prac: 'PRÁCTICA', eva: 'EVAL.', auto: 'AUTO', extra: 'EXTRA', tot: 'TOTAL' };
+  const BAND = { ser: 'SER 10', inv: 'INVESTIGACIÓN', prac: 'PRÁCTICA', eva: 'EVAL.', auto: 'AUTO', extra: 'EXTRA', tot: 'TOTAL' };
   const cols = [{ k: 'att', band: 'ser' }];   // el % de asistencia es la primera nota del Ser
-  notasOrder(c).forEach(it => { if (!isHid(c, it.id)) cols.push({ k: 'item', it, band: c.byDim ? itemDim(it) : TIPO_ORDER[it.tipo] === undefined ? 'prac' : it.tipo }); });
+  notasOrder(c).forEach(it => { if (!isHid(c, it.id)) cols.push({ k: 'item', it, band: TIPO_ORDER[it.tipo] === undefined ? 'prac' : it.tipo }); });
   dirCols(c).forEach(d => cols.push({ k: 'dir', d, band: d.band }));
   cols.push({ k: 'tot', band: 'tot' });
   cols.push({ k: 'obs', band: '' });
@@ -1734,7 +1732,7 @@ function runAct(a) {
   if (a.startsWith('del-bol:')) { const id = a.slice(8); if (confirm('¿Quitar este boletín?')) { const c = C(); c.bol = (c.bol || []).filter(b => b.id !== id); db.boletines = (db.boletines || []).filter(b => b.id !== id); save(c); render(); } return; }
   if (a === 'g-1-20') bulkGrade(1, 20);
   else if (a === 'g-20-1') bulkGrade(20, 1);
-  else if (a === 'toggle-order') { const c = C(); c.byDim = !c.byDim; save(c); render(); toast(c.byDim ? 'Orden por dimensiones: Ser, Saber, Hacer, Auto, Extra' : 'Orden por tipo: Investigación, Práctica, Evaluación'); }
+  else if (a === 'toggle-order') { const c = C(); c.byNum = !c.byNum; save(c); render(); toast(c.byNum ? 'Orden por numeración de las actividades (menor a mayor)' : 'Orden por tipo: Investigación, Práctica, Evaluación'); }
   else if (a === 'toggle-extra') { const c = C(); c.hideExtra = !c.hideExtra; save(c); render(); }
   else if (a === 'add-date') addDateDialog();
   else if (a === 'paste-att') pasteGridDialog('att');
