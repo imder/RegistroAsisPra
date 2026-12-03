@@ -62,8 +62,9 @@ function show(d) {
   $('res').innerHTML = `<div class="card">
     <h2>${esc(d.name)}</h2>
     <div class="sub">${esc(d.curso)}${d.area ? ' · ' + esc(d.area) : ''}${d.prof ? ' · ' + esc(d.prof) : ''}</div>
-    <div class="sum"><div class="s-ok"><b>${done.length}</b>Realizadas</div><div class="s-no"><b>${miss.length}</b>Faltantes</div></div>
     ${resumen(d.res)}
+    <h3>Actividades${d.tri ? ' del ' + esc(String(d.tri).toLowerCase()) : ''}</h3>
+    <div class="sum"><div class="s-ok"><b>${done.length}</b>Realizadas</div><div class="s-no"><b>${miss.length}</b>Faltantes</div></div>
     <ul>${counted.map(row).join('')}</ul>
     <button type="button" id="upd" class="upd">⟳ Actualizar</button>
     <div class="foot" id="ts"></div>
