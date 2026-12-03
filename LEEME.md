@@ -77,3 +77,7 @@ Pestaña **Resumen → Promedio anual**. Con **Subir boletines (.xlsx)** cargas 
 (se pueden elegir varios a la vez). El trimestre actual se toma del propio curso (o de otro curso de la app del mismo grado, paralelo, nivel, área y gestión).
 Promedio anual = promedio de los 3 trimestres (redondeado); **Aprobado desde 51**. Si falta algún trimestre se muestra "INCOMPLETO".
 Los estudiantes se buscan por RUDE o por nombre. Los boletines se guardan en este dispositivo y se incluyen en la copia de seguridad (.json); con ✕ se quitan.
+
+## Orden de columnas en Notas
+Acciones → **Orden por dimensiones** agrupa las columnas en Ser, Saber, Hacer, Autoevaluación y Extra (con franjas SER 10 / SABER 45 / HACER 40).
+La misma acción (**Orden por tipo de actividad**) vuelve al orden anterior: Investigación, Práctica, Evaluación, Extra, Autoevaluación y Promedio final.
