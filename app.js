@@ -787,8 +787,9 @@ function viewAsistencia() {
 
 function viewPracticas() {
   const c = C(); sortItems(c);
+  const resN = c.students.filter(s => !s.retirado).map(s => calcResumen(c, s.id)), apN = resN.filter(r => r.ok === true).length, rpN = resN.filter(r => r.ok === false).length;
   let h = `<div class="toolbar">${actMenu([['add-item', '+ Actividad'], ['paste-prac', 'Pegar de Excel'], ['reorder-items', 'Ordenar'], ['toggle-extra', c.hideExtra ? 'Mostrar Extra' : 'Ocultar Extra'], ['g-1-20', 'Cambiar notas 1 → 20'], ['g-20-1', 'Cambiar notas 20 → 1'], (c.hid || []).some(id => c.items.some(x => x.id === id)) ? ['show-hidden', `Actividades ocultas (${c.items.filter(x => isHid(c, x.id)).length})…`] : null, undoOpt('prac')])}
-    <span class="grow stat hint">${c.items.length} actividades</span></div>`;
+    <span class="grow stat hint">${c.items.length} actividades · <b class="ok-t">Aprobados: ${apN}</b> · <b class="no-t">Reprobados: ${rpN}</b></span></div>`;
   if (!c.students.length) return h + noStudents();
   const BAND = { ser: 'SER 10', inv: 'INVESTIGACIÓN', prac: 'PRÁCTICA', eva: 'EVAL.', auto: 'AUTO', extra: 'EXTRA', tot: 'TOTAL' };
   const cols = [{ k: 'att', band: 'ser' }];   // el % de asistencia es la primera nota del Ser
@@ -886,14 +887,13 @@ function viewAnual(c) {
     return sc.live ? `<span class="chip ok">${T}T: curso en la app</span>`
       : `<span class="chip ok">${T}T: boletín (${sc.bol.rows.length}) <button type="button" class="x" data-act="del-bol:${sc.bol.id}" title="Quitar">✕</button></span>`;
   }).join('');
-  let h = `<div class="toolbar">${sumSwitch()}<span class="stat"><b class="ok-t">Aprobados: ${ap}</b> · <b class="no-t">Reprobados: ${rp}</b></span><span class="grow"></span><button class="btn sec" data-act="upload-bol">Subir boletines (.xlsx)</button></div>
-    <div class="chips">${chips}<span class="hint">Promedio anual = promedio de los 3 trimestres · Aprobado desde 51</span></div>`;
+  let h = `<div class="toolbar">${sumSwitch()}<span class="stat"><b class="ok-t">Aprobados: ${ap}</b> · <b class="no-t">Reprobados: ${rp}</b></span><span class="chips">${chips}</span><span class="grow"></span><button class="btn sec" data-act="upload-bol">Subir boletines (.xlsx)</button></div>`;
   if (mine.length === 0 && !rows.some(x => x.t[1] !== null || x.t[2] !== null)) h += `<div class="stat hint" style="padding:6px 12px">Sube los boletines del 1er y 2do trimestre (.xlsx) para calcular el promedio anual. El trimestre actual se toma de este curso.</div>`;
   h += `<div class="grid-wrap"><table class="grid sum-view"><thead><tr><th class="c-n corner">N°</th><th class="c-name corner">APELLIDOS Y NOMBRES</th>
     <th class="sumh b-ser">1er<br>TRIM.</th><th class="sumh b-saber">2do<br>TRIM.</th><th class="sumh b-hacer">3er<br>TRIM.</th><th class="sumh tot">PROMEDIO<br>ANUAL</th><th class="sumh sit">SITUACIÓN<br>ANUAL</th></tr></thead><tbody>`;
   rows.forEach(({ s, t, avg, full, ok }, k) => {
     const f = v => v === null || v === undefined ? '' : v, lowc = v => v !== null && v !== undefined && v < 51 ? ' low' : '';
-    h += `<tr class="${s.retirado ? 'retirado' : ''}">${rowHead(c, s, k)}`;
+    h += `<tr class="${s.retirado ? 'retirado' : s.id === activeSid ? 'active' : ''}">${rowHead(c, s, k)}`;
     if (s.retirado) h += `<td colspan="5" class="rt">RETIRADO</td>`;
     else h += `<td class="${lowc(t[1])}">${f(t[1])}</td><td class="${lowc(t[2])}">${f(t[2])}</td><td class="${lowc(t[3])}">${f(t[3])}</td>
       <td class="tot${lowc(avg)}">${f(avg)}${avg !== null && !full ? '<small>*</small>' : ''}</td>
