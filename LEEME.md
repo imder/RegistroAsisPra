@@ -87,3 +87,7 @@ Menú ⋮ → **Exportar asistencia y notas (modelo registro .xlsx)**. Genera el
 encabezado, estudiantes (RUDE, C.I.), fechas y asistencia (✓ L B F A), actividades por dimensión (Ser, Saber, Hacer), Autoevaluación, Banda-Olimpiadas y Adicional.
 Los promedios, la situación y el conteo se calculan con las fórmulas del modelo al abrir en Excel.
 Capacidad del modelo: 40 estudiantes · 15 fechas · Ser 5 · Saber 10 · Hacer 13 actividades (si hay más, se recorta y la app avisa).
+
+## Vista dividida (Notas + Resumen)
+Botón **◫ Dividir** junto a las pestañas: muestra Notas a la izquierda y el Resumen a la derecha (con el selector Trimestre / Promedio anual).
+Al cambiar una nota, el Resumen se actualiza al instante. En pantallas angostas (celular vertical) los paneles se apilan arriba y abajo. Pulsa de nuevo para volver a la vista normal.

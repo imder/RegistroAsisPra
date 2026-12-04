@@ -324,3 +324,11 @@ dialog.sheet #dlgForm{gap:6px;padding:8px max(12px,env(safe-area-inset-right)) c
 .chip .x{border:0;background:none;color:inherit;cursor:pointer;font-size:12px;padding:0 0 0 4px}
 .sum-view td.low{color:#C00000;font-weight:700}.sum-view td.tot.low{background:#FFC7CE}
 .sum-view td small{font-size:11px;color:#777}
+
+/* vista dividida */
+.splitbtn{flex:none;align-self:center;margin-left:6px;padding:7px 11px;background:rgba(0,0,0,.22);color:#d4e6c8;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;user-select:none}
+.splitbtn.on{background:#fff;color:var(--green)}
+.split{flex:1;min-height:0;display:flex;gap:6px;background:#dfe7d8}
+.split .pane{flex:1 1 50%;min-width:0;min-height:0;display:flex;flex-direction:column;background:#fff}
+.split .toolbar{flex-wrap:wrap}
+@media (max-width:760px){.split{flex-direction:column}.splitbtn{padding:7px 8px}}

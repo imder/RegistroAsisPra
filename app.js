@@ -649,12 +649,23 @@ function renderHeader() {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
 }
 
+/* Vista dividida: Notas a la izquierda y Resumen (trimestral / anual) a la derecha, para comparar al instante */
+let split = false;
+try { split = localStorage.getItem('registro-split') === '1'; } catch (e) { /* sin almacenamiento */ }
+const isSplit = () => split && (tab === 'practicas' || tab === 'resumen');
+function toggleSplit() {
+  split = !split;
+  try { localStorage.setItem('registro-split', split ? '1' : '0'); } catch (e) { /* sin almacenamiento */ }
+  if (split && tab !== 'practicas' && tab !== 'resumen') tab = 'practicas';
+  render();
+}
 function render() {
   const main = $('#main');
-  const wrap = main.querySelector('.grid-wrap, .list');
-  const sx = wrap ? wrap.scrollLeft : 0, sy = wrap ? wrap.scrollTop : 0;
+  const saved = [...main.querySelectorAll('.grid-wrap, .list')].map(w => [w.scrollLeft, w.scrollTop]);
   renderHeader();
-  if (tab === 'asistencia') main.innerHTML = viewAsistencia();
+  const sp = $('#btnSplit'); if (sp) { sp.classList.toggle('on', isSplit()); sp.title = split ? 'Quitar vista dividida' : 'Ver Notas y Resumen lado a lado'; }
+  if (isSplit()) main.innerHTML = `<div class="split"><div class="pane">${viewPracticas()}</div><div class="pane">${viewResumen()}</div></div>`;
+  else if (tab === 'asistencia') main.innerHTML = viewAsistencia();
   else if (tab === 'practicas') main.innerHTML = viewPracticas();
   else if (tab === 'resumen') main.innerHTML = viewResumen();
   else main.innerHTML = viewEstudiantes();
@@ -662,10 +673,12 @@ function render() {
   const slot = $('#hdrAct'), sel = main.querySelector('select[data-actsel]');
   slot.innerHTML = '';
   if (sel) slot.appendChild(sel);
-  const tb = main.querySelector('.toolbar');
-  if (tb && !tb.children.length) tb.remove();
-  const w = main.querySelector('.grid-wrap, .list');
-  if (w) { w.scrollLeft = sx; w.scrollTop = sy; }
+  main.querySelectorAll('.toolbar').forEach(tb => { if (!tb.children.length) tb.remove(); });
+  main.querySelectorAll('.grid-wrap, .list').forEach((w, i) => { if (saved[i]) { w.scrollLeft = saved[i][0]; w.scrollTop = saved[i][1]; } });
+  if (isSplit() && activeSid) {   // en el panel derecho, mantiene a la vista la fila del estudiante activo
+    const w = main.querySelectorAll('.pane')[1].querySelector('.grid-wrap'), tr = w && w.querySelector('tr.active');
+    if (tr) { const wr = w.getBoundingClientRect(), r = tr.getBoundingClientRect(); if (r.top < wr.top + 60) w.scrollTop -= wr.top + 60 - r.top; else if (r.bottom > wr.bottom) w.scrollTop += r.bottom - wr.bottom; }
+  }
   if (anchor && activeSid && (tab === 'asistencia' || tab === 'practicas')) {
     const td = main.querySelector(`td[${tab === 'asistencia' ? 'data-a' : 'data-g'}="${activeSid}|${anchor.col}"]`);
     if (td) td.classList.add('cur');
@@ -1761,6 +1774,7 @@ function init() {
   $("#courseSel").onclick = courseSelectDialog;
   $('#btnSync').onclick = () => Sync.dialog();
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
+  const bs = $('#btnSplit'); bs.onclick = toggleSplit; bs.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSplit(); } };
   $('#btnMenu').onclick = e => { e.stopPropagation(); const b = document.querySelector('#menu [data-act="consulta-resumen"]'); if (b) b.textContent = db.pubResumen === false ? 'Consulta: mostrar Resumen' : 'Consulta: ocultar Resumen'; $('#menu').classList.toggle('hidden'); };
   document.addEventListener('click', e => { if (!e.target.closest('#menu')) $('#menu').classList.add('hidden'); });
   $('#menu').addEventListener('click', e => { const b = e.target.closest('button'); if (b) onMenu(b.dataset.act); });
