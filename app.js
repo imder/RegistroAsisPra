@@ -1665,6 +1665,14 @@ function doExportBoletin() {
   download(buildBoletin(c, db.courses), `Boletin_${nm || 'curso'}.xlsx`);
   toast('Boletín generado desde el Resumen');
 }
+function doExportModelo() {
+  const c = db.courses.find(x => x.id === db.current);
+  if (!c) return toast('Primero crea un curso');
+  const { blob, warn } = buildModelo(c);
+  const nm = [sheetName(c), c.area, c.trimestre].filter(Boolean).join(' ').replace(/[^\w\sáéíóúñÁÉÍÓÚÑ°-]/g, '').trim().replace(/\s+/g, '_');
+  download(blob, `Registro_${nm || 'curso'}.xlsx`);
+  toast(warn.length ? 'Registro generado. El modelo no admite todo: se recortó ' + warn.join(', ') : 'Registro generado en el modelo');
+}
 function doExportJson() {
   download(new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' }), `copia-registro-${todayISO()}.json`);
   toast('Copia de seguridad descargada');
@@ -1696,6 +1704,7 @@ function onMenu(act) {
   else if (act === 'curso-nuevo') courseDialog(true);
   else if (act === 'export-xlsx') doExportXlsx();
   else if (act === 'export-boletin') doExportBoletin();
+  else if (act === 'export-modelo') doExportModelo();
   else if (act === 'export-json') doExportJson();
   else if (act === 'publish-consulta') publishConsulta();
   else if (act === 'consulta-local') exportConsultaLocal();

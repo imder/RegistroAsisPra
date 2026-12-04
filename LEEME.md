@@ -81,3 +81,9 @@ Los estudiantes se buscan por RUDE o por nombre. Los boletines se guardan en est
 ## Orden de columnas en Notas
 Acciones → **Orden por numeración** ordena las actividades por el número de su nombre (de menor a mayor; las que no tienen número quedan al final).
 La misma acción (**Orden por tipo de actividad**) vuelve al orden anterior: Investigación, Práctica, Evaluación, Extra, Autoevaluación y Promedio final (ASISTENCIA % siempre al inicio).
+
+## Exportar al modelo de registro (asistencia y notas)
+Menú ⋮ → **Exportar asistencia y notas (modelo registro .xlsx)**. Genera el archivo con el formato de tu MODEL.xlsx (logo, colores, fórmulas) con los datos del curso actual:
+encabezado, estudiantes (RUDE, C.I.), fechas y asistencia (✓ L B F A), actividades por dimensión (Ser, Saber, Hacer), Autoevaluación, Banda-Olimpiadas y Adicional.
+Los promedios, la situación y el conteo se calculan con las fórmulas del modelo al abrir en Excel.
+Capacidad del modelo: 40 estudiantes · 15 fechas · Ser 5 · Saber 10 · Hacer 13 actividades (si hay más, se recorta y la app avisa).
