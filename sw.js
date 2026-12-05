@@ -1,5 +1,5 @@
-const CACHE = 'registro-escolar-v53';
-const ASSETS = ['./', './index.html', './consulta.html', './consulta.js', './consulta-local.html', './consulta-local.js', './iniciar-consulta.bat', './iniciar-consulta.ps1', './LEEME-red-local.txt', './styles.css', './app.js', './importer.js', './boletin.js', './modelo.js', './modelo-tpl.js', './boletin-tpl.js', './sync.js', './firebase-config.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'registro-escolar-v55';
+const ASSETS = ['./', './index.html', './consulta.html', './consulta.js', './consulta-local.html', './consulta-local.js', './iniciar-consulta.bat', './iniciar-consulta.ps1', './LEEME-red-local.txt', './styles.css', './app.js', './importer.js', './boletin.js', './modelo.js', './libreta.js', './libreta-tpl.js', './modelo-tpl.js', './boletin-tpl.js', './sync.js', './firebase-config.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

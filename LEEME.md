@@ -91,3 +91,8 @@ Capacidad del modelo: 40 estudiantes · 15 fechas · Ser 5 · Saber 10 · Hacer 
 ## Vista dividida (Notas + Resumen)
 Botón **◫ Dividir** junto a las pestañas: muestra Notas a la izquierda y el Resumen a la derecha (con el selector Trimestre / Promedio anual).
 Al cambiar una nota, el Resumen se actualiza al instante. En pantallas angostas (celular vertical) los paneles se apilan arriba y abajo. Pulsa de nuevo para volver a la vista normal.
+
+## Libretas en PDF (3 por hoja, oficio vertical)
+Menú ⋮ → **Exportar libretas (PDF, 3 por hoja)**. Se piden una sola vez los datos de la unidad educativa (código SIE, localidad, distrito, departamento, turno, dependencia, campo de saberes y área) y se elige "este curso" o "todos los cursos".
+Cada libreta lleva los tres trimestres, el promedio anual y su valor en letras (se calcula con la misma regla del Promedio anual; si falta un trimestre, el promedio queda en blanco).
+Hoja oficio 216 × 330 mm vertical, 3 libretas por hoja centradas, con línea punteada para recortar. No incluye el código QR oficial del modelo.

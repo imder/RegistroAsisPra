@@ -1686,6 +1686,41 @@ function doExportModelo() {
   download(blob, `Registro_${nm || 'curso'}.xlsx`);
   toast(warn.length ? 'Registro generado. El modelo no admite todo: se recortó ' + warn.join(', ') : 'Registro generado en el modelo');
 }
+/* ---- Libretas (PDF, 3 por hoja oficio) ---- */
+const LIB_DEF = { sie: '40730236', localidad: 'EL ALTO - CIUDAD EL ALTO', distrito: 'EL ALTO 1', departamento: 'LA PAZ', turno: 'MAÑANA', dependencia: 'FISCAL', campo: 'CIENCIA,TECNOLOGÍA Y PRODUCCIÓN', area: '' };
+function libretaDialog() {
+  const c = C(); if (!c) return toast('Primero crea un curso');
+  const g = Object.assign({}, LIB_DEF, db.libreta || {});
+  const f = (id, label, v, ph) => `<label>${label}<input id="${id}" value="${esc(v)}" placeholder="${esc(ph || '')}" autocomplete="off"></label>`;
+  openDlg(`<h3>Libretas (PDF)</h3>
+    <div class="row">${f('l_sie', 'Código SIE', g.sie)}${f('l_turno', 'Turno', g.turno)}</div>
+    ${f('l_ue', 'Unidad educativa', g.unidad || c.unidad || '')}
+    ${f('l_loc', 'Localidad', g.localidad)}
+    <div class="row">${f('l_dis', 'Distrito escolar', g.distrito)}${f('l_dep', 'Departamento', g.departamento)}</div>
+    ${f('l_dpd', 'Dependencia', g.dependencia)}
+    ${f('l_campo', 'Campo de saberes y conocimientos', g.campo)}
+    ${f('l_area', 'Área curricular (como se imprime)', g.area || (c.area || '').replace(/COMPUTACION/i, 'COMPUTACIÓN'), 'COMPUTACIÓN')}
+    <label>Cursos<select id="l_cur"><option value="cur">Solo este curso (${esc(courseShort(c))})</option><option value="all">Todos los cursos (${db.courses.length})</option></select></label>
+    <div class="stat hint" style="margin:4px 0 8px">Se usa el promedio anual y los trimestres. Hoja oficio vertical, 3 libretas por hoja.</div>
+    <div class="actions"><button type="button" class="btn sec" id="cx">Cancelar</button><button class="btn" id="ok">Generar PDF</button></div>`,
+    form => { form.querySelector('#cx').onclick = closeDlg; form.querySelector('#ok').onclick = go; }, go);
+  function go() {
+    const v = id => $('#' + id).value.trim();
+    const cfg = { sie: v('l_sie'), turno: v('l_turno'), unidad: v('l_ue'), localidad: v('l_loc'), distrito: v('l_dis'), departamento: v('l_dep'), dependencia: v('l_dpd'), campo: v('l_campo'), area: v('l_area') };
+    db.libreta = cfg; const all = $('#l_cur').value === 'all'; save(null); closeDlg();
+    exportLibretas(all ? sortedCourses(db.courses) : [c], cfg);
+  }
+}
+function exportLibretas(courses, cfg) {
+  try {
+    const B = buildLibretas(courses, cfg, db.courses);
+    if (!B.list.length) return toast('No hay estudiantes para imprimir');
+    const nm = courses.length === 1 ? [sheetName(courses[0]), courses[0].area].filter(Boolean).join(' ').replace(/[^\w\sáéíóúñÁÉÍÓÚÑ°-]/g, '').trim().replace(/\s+/g, '_') : 'todos_los_cursos';
+    download(B.draw(), `Libretas_${nm}.pdf`);
+    const inc = B.list.filter(x => x.avg === null).length;
+    toast(`Libretas listas: ${B.list.length} estudiantes · ${Math.ceil(B.list.length / 3)} hojas` + (inc ? ` · ${inc} sin promedio anual (falta algún trimestre)` : ''));
+  } catch (e) { toast('No se pudo generar el PDF: ' + (e && e.message || e)); }
+}
 function doExportJson() {
   download(new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' }), `copia-registro-${todayISO()}.json`);
   toast('Copia de seguridad descargada');
@@ -1718,6 +1753,7 @@ function onMenu(act) {
   else if (act === 'export-xlsx') doExportXlsx();
   else if (act === 'export-boletin') doExportBoletin();
   else if (act === 'export-modelo') doExportModelo();
+  else if (act === 'export-libretas') libretaDialog();
   else if (act === 'export-json') doExportJson();
   else if (act === 'publish-consulta') publishConsulta();
   else if (act === 'consulta-local') exportConsultaLocal();
